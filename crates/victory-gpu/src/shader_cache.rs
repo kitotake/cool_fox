@@ -65,6 +65,8 @@ fn build() -> [u8; 32] {
         for name in [
             "VICTORY_WAVE_WIDE",
             "VICTORY_WAVE_WIDE_ALLOW",
+            "VICTORY_LDS_DISJOINT",
+            "VICTORY_WAVE_LDS_RESERVE",
             "VICTORY_WAVE_DEEP_SKIPS",
             "VICTORY_WAVE_OWN_BITS",
             "VICTORY_WAVE_LOCAL",

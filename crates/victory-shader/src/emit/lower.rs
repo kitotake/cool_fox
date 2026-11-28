@@ -628,6 +628,11 @@ enum Wave {
     Mixed,
 }
 
+/// [`wave_local_with`], the reservation in LDS as `VICTORY_WAVE_LDS_RESERVE=1` says.
+pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'static str)> {
+    wave_local_with(p, st, std::env::var_os("VICTORY_WAVE_LDS_RESERVE").is_some_and(|v| v == "1"))
+}
+
 /// Whether a console wave64 program may run with each host wave as a wave of its own
 /// ([`with_local_waves`]): its wave-wide values are used only as the allocation idiom uses
 /// them, which does not care how the threads are divided into waves. A first-lane number only
@@ -640,7 +645,16 @@ enum Wave {
 // shortcut: `v_readfirstlane` of a value that differs between lanes is taken as it is (this
 // host wave's first lane), and a guarded write of a plain value over a wave-dependent one is
 // the only mix of old and new lanes that is looked at.
-pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'static str)> {
+///
+/// With `lds_reserve` the wave's first lane may also reserve its slots with `ds_add_rtn_u32` on a
+/// counter in LDS, shared by the whole thread group as a buffer's is by every group: each host
+/// wave then reserves its own slots, the sums of its own lanes, which are as disjoint as the
+/// console wave's were.
+pub(super) fn wave_local_with(
+    p: &Program,
+    st: &Structured,
+    lds_reserve: bool,
+) -> Result<(), (usize, &'static str)> {
     use super::wave::{Op, Shape};
     const FIRST: Why = "a wave's first-lane number used as data";
     const TOTAL: Why = "a count or sum over the wave used as data";
@@ -694,6 +708,7 @@ pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'s
             Fields::Buffer { data, .. } if name.contains("_atomic_") || name.contains("_store_") => {
                 data.iter().copied().collect()
             }
+            Fields::Ds { data, .. } if lds_reserve && name == "ds_add_rtn_u32" => data.to_vec(),
             _ => Vec::new(),
         };
         let kinds: Vec<Wave> = ops.iter().map(|o| of(kind, val(o))).collect();
@@ -795,6 +810,14 @@ pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'s
                     _ => "",
                 };
                 if name != want || !first_mask(firsts, inst.read(Reg::S(EXEC))) {
+                    return Err(TOTAL);
+                }
+                reserved = true;
+                Wave::Base
+            }
+            // the same in LDS: the first lane adds its wave's count to the group's counter
+            (_, [Wave::Total(Op::AddU)]) if lds_reserve && name == "ds_add_rtn_u32" => {
+                if !first_mask(firsts, inst.read(Reg::S(EXEC))) {
                     return Err(TOTAL);
                 }
                 reserved = true;
@@ -925,6 +948,79 @@ pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'s
     pass(&mut kind, &mut firsts, true)
 }
 
+/// Whether every LDS read in a lane-branch region misses every LDS write in it, by their
+/// addresses alone: then however the host waves interleave in the region, a read gets what it
+/// would have got in the console's lockstep, whoever wrote what it did not read.
+///
+/// An access qualifies when its address is a constant, or a number masked by a constant below
+/// 2^31 (so at most the mask), and it is a single 32-bit access; any other access to LDS, or an
+/// address of any other kind, refuses the region. The ranges are in bytes, with the offset.
+pub(super) fn lds_disjoint_region(p: &Program, st: &Structured, blocks: &[usize]) -> bool {
+    let mut def: HashMap<Value, (usize, usize)> = HashMap::new();
+    for (b, block) in p.blocks.iter().enumerate() {
+        for (i, inst) in block.insts.iter().enumerate() {
+            for &(_, v) in &inst.writes {
+                def.insert(v, (b, i));
+            }
+        }
+    }
+    let inline = |op: &Operand| -> Option<u32> {
+        match *op {
+            Operand::Const(c @ 128..=192) => Some(u32::from(c) - 128),
+            Operand::Const(c @ 193..=208) => Some((-(i32::from(c) - 192)) as u32),
+            Operand::Literal(x) => Some(x),
+            _ => None,
+        }
+    };
+    // the bounds of a VGPR value for the lanes of `at`: written unguarded or under its guard
+    let range = |v: Option<Value>, at: (usize, usize)| -> Option<(u64, u64)> {
+        let (b, i) = *def.get(&v?)?;
+        let inst = &p.blocks[b].insts[i];
+        let guard = st.guards.get(b).and_then(|g| g.get(i)).copied().flatten();
+        let same = guard.is_none() || (b == at.0 && guard == st.guards[at.0][at.1]);
+        let Fields::Valu(valu) = &inst.fields else { return None };
+        if !same || valu.dpp.is_some() || valu.sdwa.is_some() {
+            return None;
+        }
+        match inst.name() {
+            "v_mov_b32" => inline(valu.src.first()?).map(|c| (u64::from(c), u64::from(c))),
+            "v_and_b32" => {
+                let mask = valu.src.iter().filter_map(&inline).find(|&m| m < 0x8000_0000)?;
+                Some((0, u64::from(mask)))
+            }
+            _ => None,
+        }
+    };
+    let (mut reads, mut writes) = (Vec::new(), Vec::new());
+    for &b in blocks {
+        for (i, inst) in p.blocks[b].insts.iter().enumerate() {
+            let name = inst.name();
+            let Fields::Ds { addr, offset0, offset1, gds, .. } = &inst.fields else {
+                if name.starts_with("ds_") {
+                    return false;
+                }
+                continue;
+            };
+            // (as `lds_meetings` takes them: no memory of their own)
+            if name.starts_with("ds_swizzle") || name.contains("permute") {
+                continue;
+            }
+            let stem = ["_b32", "_u32", "_i32", "_f32"].iter().find_map(|x| name.strip_suffix(x));
+            if *gds || stem.is_none_or(|x| x.contains('2')) {
+                return false;
+            }
+            let Some(Operand::Vector { reg, .. }) = *addr else { return false };
+            let Some((lo, hi)) = range(inst.read(Reg::V(reg)), (b, i)) else { return false };
+            let at = u64::from(*offset0) | u64::from(*offset1) << 8;
+            let bytes = (lo + at, hi + at + 3);
+            if name.starts_with("ds_read") { reads.push(bytes) } else { writes.push(bytes) }
+        }
+    }
+    !reads.is_empty()
+        && !writes.is_empty()
+        && reads.iter().all(|r| writes.iter().all(|w| r.1 < w.0 || w.1 < r.0))
+}
+
 /// The mode of a group barrier the translation adds (host waves meeting):
 /// a wait for the group with a shared-memory fence; the fence alone with
 /// `VICTORY_GROUP_SYNC=0` ([`super::group_sync`]).
@@ -932,11 +1028,6 @@ fn meeting_mode() -> u32 {
     if super::group_sync() == 0 { 8 } else { 1 | 8 }
 }
 
-/// LDS accesses of a console wave run as two host waves, where some sit in blocks that only
-/// some lanes run (`all` is [`all_lane_blocks`]): per IR block, whether the host waves meet (a
-/// group barrier) at its start and before its exit. `None` if barriers cannot keep the
-/// console's order.
-///
 /// For `VICTORY_WAVE_WHY`: where a console wave64 program is held at 64 lanes on a host of 32,
 /// one line per site, from the program alone (nothing is lowered).
 ///
@@ -1018,9 +1109,10 @@ pub(super) fn wave64_sites(p: &Program, st: &Structured) -> Vec<String> {
             text
         };
         out.push(format!(
-            "LDS region {} (flag region: {}) around {}: reads {}; writes {}",
+            "LDS region {} (flag region: {}, disjoint: {}) around {}: reads {}; writes {}",
             blocks.iter().map(|c| format!("B{c}")).collect::<Vec<_>>().join(","),
             if lds_flag_region(p, st, &blocks) { "yes" } else { "no" },
+            if lds_disjoint_region(p, st, &blocks) { "yes" } else { "no" },
             if around.is_empty() { "?".to_owned() } else { around.join(",") },
             list(&reads),
             list(&writes),
@@ -1061,6 +1153,40 @@ pub(super) fn wave64_sites(p: &Program, st: &Structured) -> Vec<String> {
     out
 }
 
+/// The byte-offset ranges `spec` names (`VICTORY_WAVE_ASM`): `0x39a0-0x3c10,0x200-0x300`, hex
+/// with or without `0x`, ends included. What is not a range is left out.
+pub(super) fn parse_asm_ranges(spec: &str) -> Vec<(usize, usize)> {
+    let hex = |t: &str| usize::from_str_radix(t.trim().trim_start_matches("0x").trim_start_matches("0X"), 16).ok();
+    spec.split(',')
+        .filter_map(|r| {
+            let (a, b) = r.split_once('-')?;
+            let (a, b) = (hex(a)?, hex(b)?);
+            (a <= b).then_some((a, b))
+        })
+        .collect()
+}
+
+/// For `VICTORY_WAVE_ASM`: the instructions of `p` whose byte offset lies in one of `ranges`,
+/// one line each in program order: `0x<offset> B<block>: <SP3 text>`.
+pub(super) fn wave64_asm(p: &Program, ranges: &[(usize, usize)], wave64: bool) -> Vec<String> {
+    let mut at: Vec<(usize, usize, String)> = Vec::new();
+    for (b, block) in p.blocks.iter().enumerate() {
+        for i in &block.insts {
+            let off = i.machine.offset;
+            if ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(&off)) {
+                at.push((off, b, i.machine.text(wave64)));
+            }
+        }
+    }
+    at.sort_by_key(|&(off, ..)| off);
+    at.into_iter().map(|(off, b, text)| format!("{off:#x} B{b}: {text}")).collect()
+}
+
+/// LDS accesses of a console wave run as two host waves, where some sit in blocks that only
+/// some lanes run (`all` is [`all_lane_blocks`]): per IR block, whether the host waves meet (a
+/// group barrier) at its start and before its exit. `None` if barriers cannot keep the
+/// console's order.
+///
 /// The console runs the wave's lanes in step, so an LDS write is seen by every later read. Two
 /// host waves keep that order if they meet between any two accesses of which one writes. A
 /// barrier must be run by every thread, so it cannot stand in a lane branch's region; but
@@ -1120,9 +1246,14 @@ fn lds_meetings(p: &crate::ir::Program, st: &Structured, all: &[bool]) -> Option
     // (`lds_flag_region`): a read that misses the other host wave's write changes nothing
     // the region leaves behind.
     let flags_on = std::env::var_os("VICTORY_LDS_FLAGS").is_none_or(|v| v != "0");
+    // Nor does a region matter whose reads all miss its writes by address
+    // (`lds_disjoint_region`, `VICTORY_LDS_DISJOINT=1`).
+    let disjoint_on = std::env::var_os("VICTORY_LDS_DISJOINT").is_some_and(|v| v == "1");
     for r in (0..n).filter(|&r| reads[r] && writes[r]).collect::<Vec<_>>() {
         let blocks: Vec<usize> = (0..n).filter(|&b| !all[b] && find(&mut region, b) == r).collect();
-        if !(flags_on && lds_flag_region(p, st, &blocks)) {
+        if !(flags_on && lds_flag_region(p, st, &blocks))
+            && !(disjoint_on && lds_disjoint_region(p, st, &blocks))
+        {
             return None;
         }
     }
@@ -1917,6 +2048,12 @@ impl<'a> Lower<'a> {
                     super::diag("WAVE64-WHY", format_args!("group={group} lds={} [{}]", s.lds_dwords > 0, why.join(", ")));
                     for site in wave64_sites(p, x.st) {
                         super::diag_once("WAVE64-SITE", format_args!("{site}"));
+                    }
+                    // `VICTORY_WAVE_ASM=<offset ranges>`: the SP3 text of what lies in them
+                    if let Ok(spec) = std::env::var("VICTORY_WAVE_ASM") {
+                        for line in wave64_asm(p, &parse_asm_ranges(&spec), x.native.wave64) {
+                            super::diag_once("WAVE64-ASM", format_args!("{line}"));
+                        }
                     }
                 }
             }

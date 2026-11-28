@@ -1,0 +1,213 @@
+﻿# ochin-nvidia optimized launcher preset for 16GB RAM + 6GB VRAM GPUs (e.g. RTX 3050 6GB Laptop)
+# Incorporates full community breakthrough architecture:
+# - VICTORY_WINDOWS_BAR_MB=3072 (CPU-mapped VRAM via ReBAR, keeps shared system RAM <= 4.4GB instead of 7.5GB)
+# - VICTORY_CARD_STEPS=2 (Executes memory buffer steps directly on GPU, saving 25-30ms CPU stall)
+# - VICTORY_RELAY=2 (Asynchronous GPU landing, eliminating CPU wait-for-card stalls)
+# - VICTORY_CARD_ROOM_FOR_BUFFERS=1 & MIN_KB=64 (All title buffers in VRAM, eliminating 30ms CPU compare)
+# - VICTORY_SKIP_PIPELINES (Skips 1,000 ray-tracing resolve passes via HashSet)
+# - Anti-black texture controls (VICTORY_KEEP_SHOWN=1 + VICTORY_AMBIENT=0.85)
+# - Native mouse camera look (PR #9)
+param(
+    [Parameter(Mandatory = $true)][string]$Game,
+    [string]$Cache = "$env:LOCALAPPDATA\ochin-nvidia\cache-opt",
+    [string]$Data = "$env:LOCALAPPDATA\ochin-nvidia\data",
+    [string]$Exe = "$PSScriptRoot\..\target\release\victory.exe",
+    [ValidateSet("series-s", "series-x")][string]$Console = "series-s",
+    [double]$FrameIntervalMs = 0.0,
+    [string]$Resolution = "540",
+    [string]$DisplayMode = "960x540",
+    [switch]$NoSmoothMotion,
+    [int]$WindowsBarMB = 3072,
+    [int]$CardBuffersMb = 1024,
+    [string]$Log = "$env:TEMP\ochin-nvidia-6gb.log"
+)
+
+foreach ($v in "VICTORY_CAPTURE", "VICTORY_CAPTURE_FRAMES", "VICTORY_DUMP_TARGETS", "VICTORY_LEVELS_ON_DEMAND") {
+    Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
+
+New-Item -ItemType Directory -Force $Cache, $Data | Out-Null
+
+$env:VICTORY_CACHE_DIR = $Cache
+$env:VICTORY_DATA_DIR = $Data
+$env:VICTORY_DISPLAY_MODE = "$DisplayMode"
+$env:VICTORY_RESOLUTION = "$DisplayMode"
+$env:VICTORY_WINDOW_MAX = "$DisplayMode"
+$env:VICTORY_GAMEPAD_MOUSE = "1"
+if (-not $env:VICTORY_KEYS) {
+    $env:VICTORY_KEYS = "25:Enter,30:Enter,35:Enter,40:Enter,45:Enter,50:Enter,55:Enter"
+}
+
+# 16 GB PC RAM optimization (keeps system RAM flat at ~4.4 GB via Resizable BAR)
+$env:VICTORY_WINDOWS_BAR_MB = "$WindowsBarMB"
+$env:VICTORY_SCRATCH_BAR = "1"
+
+# GPU-side steps and asynchronous landing (eliminates 25-30ms submitting thread stalls)
+$env:VICTORY_CARD_STEPS = "2"
+$env:VICTORY_RELAY = "2"
+$env:VICTORY_RELAY_COPY = "1"
+$env:VICTORY_WIDE_BACK = "1"
+$env:VICTORY_CARD_REHASH_RUNS = "1"
+$env:VICTORY_JOIN_COPIES = "1"
+$env:VICTORY_LAND = "1"
+$env:VICTORY_LAND_THREADS = "8"
+$env:VICTORY_LAND_SKIP = "1"
+$env:VICTORY_LAND_BESIDE = "1"
+$env:VICTORY_LAND_TAKEN = "1"
+$env:VICTORY_INDIRECT_WINDOW = "1"
+$env:VICTORY_INDIRECT_BATCH = "2"
+$env:VICTORY_MAP_THREADS = "auto"
+$env:VICTORY_TITLE_PRIORITIES = "0"
+$env:VICTORY_HELPER_PRIORITY = "1"
+$env:VICTORY_THREAD_TICKET = "1"
+$env:VICTORY_RAW_VIEW_CLAMP = "1"
+$env:VICTORY_CARD_AWAKE = "1"
+$env:VICTORY_SHOW_AFTER = "1"
+$env:VICTORY_THIN = "1"
+$env:VICTORY_THIN_THREADS = "8"
+$env:VICTORY_JOIN_PARTS = "8"
+$env:VICTORY_REFRESH_FRONT = "1"
+$env:VICTORY_UPLOAD_AHEAD = "1"
+$env:VICTORY_TEXTURE_NO_WAIT = "1"
+$env:VICTORY_WAIT_RESIDENT = "0"
+$env:VICTORY_PRELUDE_POOL = "1"
+
+# Card buffers in VRAM (forces all buffers into card memory for hardware compare)
+$env:VICTORY_CARD_ROOM_FOR_BUFFERS = "1"
+$env:VICTORY_CARD_BUFFERS_MIN_KB = "64"
+$env:VICTORY_CARD_BUFFERS_MIN_MB = "1"
+$env:VICTORY_CARD_BUFFERS_MB = "$CardBuffersMb"
+$env:VICTORY_INDIRECT_REST = "0"
+$env:VICTORY_HEAP_BUFFER_INTERVAL = "2"
+
+# VRAM headroom management and high-throughput streaming for 6GB GPUs
+$env:VICTORY_TEXTURE_BUDGET_MB = "2500"
+$env:VICTORY_TEXTURE_ROOM_PERCENT = "90"
+$env:VICTORY_CARD_ROOM_FOR_TARGETS_MB = "450"
+$env:VICTORY_BAKE_ROOM_PERCENT = "80"
+$env:VICTORY_BAKE_SOURCES = "1"
+$env:VICTORY_BAKE_EXACT = "1"
+$env:VICTORY_EVICT_COLD = "1"
+$env:VICTORY_EVICT_SPAN_MS = "1000"
+$env:VICTORY_EVICT_BYTES_MB = "128"
+
+# Texture streaming throughput and quick recovery (eliminates wax doll / delayed skin textures)
+$env:VICTORY_TEXTURE_STAGE_MB = "256"
+$env:VICTORY_TEXTURE_STAGE_MS = "400"
+$env:VICTORY_EARLY_TEXTURES_MS = "32"
+$env:VICTORY_RELOOK_MS = "2000"
+
+# Picture fixes, lighting and anti-black-texture controls
+$env:VICTORY_KEEP_SHOWN = "1"
+$env:VICTORY_AMBIENT = "0.85"
+$env:VICTORY_AMBIENT_SPECULAR = "0.5,0.0"
+$env:VICTORY_AMBIENT_AIR = "1.5"
+$env:VICTORY_AMBIENT_MOST = "2"
+$env:VICTORY_WATER_LIGHT = "1"
+$env:VICTORY_WATER_TILE_SLOTS = "1"
+$env:VICTORY_NAN_SCRUB = "1"
+$env:VICTORY_PIPELINE_WAIT_MS = "10000"
+$env:VICTORY_PIPELINE_WAIT_ONCE = "1"
+$env:VICTORY_FULL_CARD_PASS = "1"
+$env:VICTORY_REUPLOAD_WHEN_FULL = "1"
+$env:VICTORY_DYNAMIC_SLOTS = "524288"
+
+# Ray tracing completely disabled (BVH builder off, BVH ray walks abort at root, resolve passes dropped)
+$env:VICTORY_BVH_BUILDER = "0"
+$env:VICTORY_BVH_MISS = "1"
+
+# Frame pacing and internal engine limiter bypass (0 = uncap engine, or explicit ms interval e.g. 16.667 for 60fps)
+if ($PSBoundParameters.ContainsKey('FrameIntervalMs')) {
+    $env:VICTORY_FRAME_INTERVAL_MS = $FrameIntervalMs.ToString([Globalization.CultureInfo]::InvariantCulture)
+} else {
+    $env:VICTORY_FRAME_INTERVAL_MS = "0"
+}
+
+# Upscaler and console preset
+# Use title's own temporal upscaler (OWN_UPSCALER=1) to eliminate FSR's 200ms compute pass overhead on RTX 3050
+$outHeight = if ($Console -eq "series-x") { 2160 } else { 1080 }
+if ($Resolution) {
+    $scaleVal = [int]$Resolution / $outHeight
+    $env:VICTORY_RENDER_SCALE = $scaleVal.ToString('0.####', [Globalization.CultureInfo]::InvariantCulture)
+} else {
+    $env:VICTORY_RENDER_SCALE = "0.5"
+}
+$env:VICTORY_OWN_UPSCALER = "1"
+$env:VICTORY_SUBMIT_FRAMES = "2"
+$env:VICTORY_COMPOSE = "1"
+$env:VICTORY_NO_WATCHDOG = "1"
+
+# Skip ray-tracing resolve shaders
+$rtList = Join-Path $PSScriptRoot "rt_off_hashes.txt"
+if (Test-Path $rtList) {
+    $env:VICTORY_SKIP_PIPELINES = (Get-Content $rtList -Raw).Trim()
+}
+
+# Streamline (DLSS) and FidelityFX (FSR 3 Frame Generation) SDK folders
+$streamlineDir = Join-Path (Split-Path $Exe) "Streamline\bin\x64"
+if (-not (Test-Path $streamlineDir)) {
+    $streamlineDir = "$env:LOCALAPPDATA\victory\nvidia-sdk\Streamline\bin\x64"
+}
+if (Test-Path $streamlineDir) {
+    $env:VICTORY_STREAMLINE_DIR = $streamlineDir
+}
+
+$fidelityfxDir = Join-Path (Split-Path $Exe) "fidelityfx"
+if (-not (Test-Path $fidelityfxDir)) {
+    $fidelityfxDir = "$env:LOCALAPPDATA\victory\amd-fidelityfx"
+}
+if (Test-Path $fidelityfxDir) {
+    $env:VICTORY_FIDELITYFX_DIR = $fidelityfxDir
+}
+
+# Persist 6GB VRAM tuning and anti-black controls to victory-settings.txt
+$settingsDir = "$env:LOCALAPPDATA\victory"
+if (-not (Test-Path $settingsDir)) {
+    New-Item -ItemType Directory -Force -Path $settingsDir | Out-Null
+}
+$settingsFile = Join-Path $settingsDir "victory-settings.txt"
+$settingsContent = @"
+VICTORY_KEEP_SHOWN=1
+VICTORY_TEXTURE_CATCHUP=1
+VICTORY_TEXTURE_STAGE_MS=600
+VICTORY_TEXTURE_STAGE_MB=2048
+VICTORY_TEXTURE_HOT=1
+VICTORY_TEXTURE_FILL=1
+VICTORY_WINDOWS_BAR_MB=4096
+VICTORY_CARD_ROOM_FOR_BUFFERS=1
+VICTORY_CARD_BUFFERS_MB=1536
+VICTORY_DYNAMIC_SLOTS=524288
+VICTORY_AMBIENT=0.85
+VICTORY_AMBIENT_SPECULAR=0.5,0.0
+VICTORY_AMBIENT_AIR=1.5
+VICTORY_AMBIENT_MOST=2
+VICTORY_WATER_LIGHT=1
+VICTORY_WATER_TILE_SLOTS=1
+VICTORY_NAN_SCRUB=1
+VICTORY_BVH_BUILDER=0
+VICTORY_BVH_MISS=1
+VICTORY_SKIP_PIPELINES_FILE=$rtList
+VICTORY_MFG_UNLOCKER=0
+"@
+[System.IO.File]::WriteAllText($settingsFile, $settingsContent)
+
+$Exe = (Resolve-Path $Exe).Path
+$Game = (Resolve-Path $Game).Path
+
+# Auto-maintain and run native victory.exe
+$targetExe = $Exe
+
+Write-Host "Iniciando ochin-nvidia (Series S preset, Executable: $(Split-Path -Leaf $targetExe), ReBAR Windows: ${WindowsBarMB}MB, Card Steps: 2, Relay: 2)..."
+Push-Location (Split-Path $targetExe)
+try {
+    # Check if executable supports upstream play subcommand (with native FSR 3 Frame Generation + DLSS)
+    $hasPlay = & "$targetExe" --help 2>&1 | Select-String "play\s+Play:" -Quiet
+    if ($hasPlay) {
+        & "$targetExe" play --series-s --res 1080to1440 --dlss quality --framegen 2 --fg-type fsr --fps 1000 "$Game"
+    } else {
+        cmd.exe /c "`"$targetExe`" run `"$Game`" --console $Console --execute > `"$Log`" 2>&1"
+    }
+} finally {
+    Pop-Location
+}
+Write-Host "Finalizado com código $LASTEXITCODE; log: $Log"

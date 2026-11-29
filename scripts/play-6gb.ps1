@@ -14,7 +14,9 @@ param(
     [Parameter(Mandatory = $true)][string]$Game,
     [string]$Cache = "$env:LOCALAPPDATA\ochin-nvidia\cache-opt",
     [string]$Data = "$env:LOCALAPPDATA\ochin-nvidia\data",
-    [string]$Exe = $(if ($env:VICTORY_EXE) { $env:VICTORY_EXE } else { "$PSScriptRoot\..\target\release\victory.exe" }),
+    # Empty = VICTORY_EXE, else target\release\victory.exe of this tree (worked out below: a default computed here ended
+    # with an empty $PSScriptRoot, and the first run looked for "\..\target\release\victory.exe").
+    [string]$Exe = "",
     [ValidateSet("series-s", "series-x")][string]$Console = "series-s",
     [double]$FrameIntervalMs = 0.0,
     # 720 = the title's own upscaler default (2/3 of 1080); 540 renders at 960x540 and upscales.
@@ -175,6 +177,9 @@ if (Test-Path $rtList) {
 }
 
 # (victory-settings.txt is not read by this build and was overwritten on every launch: no longer written.)
+if (-not $Exe) {
+    $Exe = if ($env:VICTORY_EXE) { $env:VICTORY_EXE } else { Join-Path $PSScriptRoot "..\target\release\victory.exe" }
+}
 if (-not (Test-Path $Exe)) {
     Write-Error "No $Exe. Build it first: cargo build --release --locked -p victory"
     exit 2

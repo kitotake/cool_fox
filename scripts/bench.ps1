@@ -6,6 +6,10 @@
 #   scripts\bench.ps1 -Label baseline                                   # Play-VIctory.cmd measure
 #   scripts\bench.ps1 -Label join4 -Set VICTORY_JOIN_PARTS=4            # one setting at a time
 #   scripts\bench.ps1 -Exe <your copy's executable> -Label x            # through scripts\play.ps1 instead
+#   scripts\bench.ps1 -SixGb -Label A-720p-cold -LauncherArgs '-Cache','C:\tmp\cache-A'   # Play-VIctory-6GB.cmd, info log
+#   scripts\bench.ps1 -SixGb -Label C-1080p -LauncherArgs '-DisplayMode','1920x1080','-Resolution','1080'
+#                  (-SixGb: the 6GB settings live in scripts\play-6gb.ps1, so change them with -LauncherArgs,
+#                  not -Set; a cache folder that does not exist yet is a cold cache, and none is deleted)
 #   scripts\bench.ps1 -Analyze debugs\victory-measure.log               # last session of an existing log
 #   scripts\bench.ps1 -Analyze debugs\victory-measure.log -AllSessions
 #
@@ -25,6 +29,8 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Analyze')][string]$Analyze,
     [Parameter(ParameterSetName = 'Analyze')][switch]$AllSessions,
     [string]$Label = 'baseline',
+    [switch]$SixGb,
+    [string[]]$LauncherArgs = @(),
     [ValidateSet('diag', 'release')][string]$Build = 'release',
     [switch]$Safe,
     [hashtable]$More = @{},
@@ -193,6 +199,7 @@ $viaCmd = ($PSCmdlet.ParameterSetName -eq 'Cmd')
 $play = Join-Path $PSScriptRoot 'play.ps1'
 $launcher = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\Play-VIctory.cmd'))
 $measureLog = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\debugs\victory-measure.log'))
+if ($SixGb -and $viaCmd) { $launcher = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\Play-VIctory-6GB.cmd')) }
 if ($viaCmd) {
     if (-not (Test-Path $launcher)) { Write-Host "No $launcher."; return }
 } else {
@@ -215,7 +222,7 @@ $moreText = (($settings.Keys | Sort-Object) | ForEach-Object { "'$_'='$($setting
 $info = New-Object System.Collections.Generic.List[string]
 $info.Add("Run: $Label   $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
 if ($viaCmd) {
-    $info.Add("Through: $launcher measure")
+    $info.Add("Through: $launcher$(if ($SixGb) { ' -LogFilter info ' + ($LauncherArgs -join ' ') } else { ' measure' })")
 } else {
     $info.Add("Through: $play   exe: $exeFull   build: $Build   Safe: $($Safe.IsPresent)")
 }
@@ -239,7 +246,13 @@ try {
         }
         $before = 0
         if (Test-Path $measureLog) { $before = (Get-Item $measureLog).Length }
-        $p = Start-Process -FilePath $launcher -ArgumentList 'measure' -NoNewWindow -PassThru
+        if ($SixGb) {
+            # The 6GB script writes its own log (info: the frame lines this sum-up reads) straight into this run's folder.
+            $sixArgs = @('-LogFilter', 'info', '-Log', ('"' + $logFile + '"')) + $LauncherArgs
+            $p = Start-Process -FilePath $launcher -ArgumentList $sixArgs -NoNewWindow -PassThru
+        } else {
+            $p = Start-Process -FilePath $launcher -ArgumentList 'measure' -NoNewWindow -PassThru
+        }
     } else {
         $command = "& '$play' -Exe '$exeFull' -Build $Build -More @{$moreText}"
         if ($Safe) { $command += ' -Safe' }
@@ -285,7 +298,7 @@ while (-not $p.HasExited) {
 $wall = ((Get-Date) - $start).TotalSeconds
 $samples | Export-Csv -Path (Join-Path $dir 'system.csv') -NoTypeInformation
 
-if ($viaCmd) {
+if ($viaCmd -and -not $SixGb) {
     # Keep only what this run appended to the shared log.
     if (Test-Path $measureLog) {
         $source = [System.IO.File]::Open($measureLog, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)

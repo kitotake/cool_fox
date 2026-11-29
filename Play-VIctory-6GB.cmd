@@ -1,19 +1,26 @@
 @echo off
-rem Launcher for 6 GB cards (GTX 1660 Super). Untested: it only sets existing
-rem switches, then runs Play-VIctory.cmd (which keeps any value already set here,
-rem since it only sets what is not defined).
-setlocal EnableExtensions
-
-rem Display size reported to the title. Without this the project reports 3840x2160.
-rem Try 1280x720 if 1920x1080 is still too slow. Whether the title lowers its own
-rem render size for this is not verified: compare fps with the measure command.
-if not defined VICTORY_DISPLAY_MODE set "VICTORY_DISPLAY_MODE=1920x1080"
-
-rem Keep host texture copies to 70 percent of the card budget (default 90).
-if not defined VICTORY_TEXTURE_ROOM_PERCENT set "VICTORY_TEXTURE_ROOM_PERCENT=70"
-rem Smaller texture upload per frame (MB) to limit memory spikes.
-if not defined VICTORY_TEXTURE_STAGE_MB set "VICTORY_TEXTURE_STAGE_MB=32"
-rem Hard cap on host texture copies (MB). Lower it if the driver spills to RAM.
-if not defined VICTORY_TEXTURE_BUDGET_MB set "VICTORY_TEXTURE_BUDGET_MB=3000"
-call "%~dp0Play-VIctory.cmd" %*
-exit /b %errorlevel%
+rem Launcher for a 6 GB card (GTX 1660 Super): 1280x720, ray tracing off, Release build, logs on.
+rem It holds no setting of its own: every value lives in scripts\play-6gb.ps1 (one copy, so the two
+rem cannot disagree). Extra arguments go to that script, e.g.
+rem   Play-VIctory-6GB.cmd -RtLeftOut traces      leave the ray-traversal programs out too
+rem   Play-VIctory-6GB.cmd -TextureBudgetMB 0     adaptive texture budget instead of the fixed 2500 MB
+rem Other modes (measure, shaders, raytracing): Play-VIctory.cmd.
+rem VICTORY_EXE picks another victory.exe; the default is target\release\victory.exe of this tree.
+setlocal EnableExtensions DisableDelayedExpansion
+pushd "%~dp0" >nul 2>&1
+if errorlevel 1 (
+  echo Could not enter the VIctory folder. 1>&2
+  exit /b 1
+)
+if not defined VICTORY_GAME_DIR if exist "%~dp0..\GTA6.Xbox.v1.0.2.1\game_scarlett_master.exe" set "VICTORY_GAME_DIR=%~dp0..\GTA6.Xbox.v1.0.2.1"
+if not defined VICTORY_GAME_DIR if exist "%~dp0..\gta6\game_scarlett_master.exe" set "VICTORY_GAME_DIR=%~dp0..\gta6"
+if not exist "%VICTORY_GAME_DIR%\game_scarlett_master.exe" (
+  echo Set VICTORY_GAME_DIR to your own dump folder containing game_scarlett_master.exe. 1>&2
+  popd
+  exit /b 2
+)
+rem -ExecutionPolicy Bypass applies to this one powershell process only.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\play-6gb.ps1" -Game "%VICTORY_GAME_DIR%\game_scarlett_master.exe" %*
+set "code=%errorlevel%"
+popd
+exit /b %code%

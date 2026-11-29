@@ -56,7 +56,146 @@ fn named(shaders: &[Arc<Shader>], name: &[u8]) -> bool {
         .any(|s| s.stage == "compute" && s.container.windows(name.len()).any(|w| w == name))
 }
 
+const REASON_RESOLVE: &str = "shades ray-tracing hits without BVH, left out";
+const REASON_ACTIVATE: &str = "ray activation shader without BVH, left out";
+const REASON_NAMED: &str = "named in VICTORY_RT_LEFT_OUT, left out";
+const REASON_TRACES: &str = "walks ray-tracing structures (VICTORY_RT_LEFT_OUT=traces), left out";
+
+/// What `VICTORY_RT_LEFT_OUT` asks for, a list separated by commas:
+/// `traces` leaves out every compute pipeline whose code runs the console's
+/// ray-tracing node test (found by decoding the code, no hash list needed),
+/// anything else is a fragment of a shader's name (`CS_RTShadowTrace`). Off
+/// by default: what such a pipeline would have written is then not written,
+/// and what reads it (the ambient stand-in reads `CS_RayMiss`' lists) has not
+/// been checked against that. `VICTORY_BVH_MISS=1` (every ray misses) is the
+/// default way of running without structures.
+struct RtAsked {
+    traces: bool,
+    names: Vec<Vec<u8>>,
+}
+
+fn parse_rt_asked(value: &str) -> RtAsked {
+    let mut asked = RtAsked { traces: false, names: Vec::new() };
+    for item in value.split(',').map(str::trim).filter(|i| !i.is_empty() && *i != "none") {
+        if item.eq_ignore_ascii_case("traces") {
+            asked.traces = true;
+        } else {
+            asked.names.push(item.as_bytes().to_vec());
+        }
+    }
+    asked
+}
+
+fn rt_asked() -> &'static RtAsked {
+    static ASKED: OnceLock<RtAsked> = OnceLock::new();
+    ASKED.get_or_init(|| parse_rt_asked(&std::env::var("VICTORY_RT_LEFT_OUT").unwrap_or_default()))
+}
+
+/// Whether one of `shaders` is a compute program that runs the ray-tracing
+/// node test. Decodes the machine code, so only asked for when
+/// `VICTORY_RT_LEFT_OUT=traces`.
+fn traces_rays(shaders: &[Arc<Shader>]) -> bool {
+    use victory_shader::{Container, FourCC};
+    shaders.iter().any(|shader| {
+        if shader.stage != "compute" {
+            return false;
+        }
+        let Ok(container) = Container::parse(&shader.container) else {
+            return false;
+        };
+        container
+            .part(FourCC::DXIL)
+            .and_then(|part| victory_shader::native_programs(part.data).ok())
+            .is_some_and(|programs| programs.iter().any(victory_shader::NativeProgram::traces_rays))
+    })
+}
+
+/// Pipelines left out so far, by reason (resolve, ray activation, named,
+/// traversal), and the draws and dispatches that found one left out.
+static RT_LEFT_OUT: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static RT_LEFT_OUT_USES: AtomicU64 = AtomicU64::new(0);
+
+/// A pipeline made from `shaders` is left out for `why`: counted, and the
+/// first ones (then each power of two) logged with their shader hashes, which
+/// are what `VICTORY_SKIP_PIPELINES` takes if a list of them is ever wanted.
+fn note_left_out(why: &'static str, shaders: &[Arc<Shader>]) {
+    let slot = match why {
+        REASON_RESOLVE => 0,
+        REASON_ACTIVATE => 1,
+        REASON_NAMED => 2,
+        _ => 3,
+    };
+    let n = RT_LEFT_OUT[slot].fetch_add(1, Ordering::Relaxed) + 1;
+    if n <= 8 || n.is_power_of_two() {
+        let hashes: Vec<&str> = shaders.iter().map(|s| s.hash.as_str()).collect();
+        tracing::info!(count = n, why, hashes = %hashes.join(","), "ray tracing off: pipeline left out");
+    }
+}
+
+/// A draw or dispatch found its pipeline left out (logged at each power of
+/// two, so the log shows the rays really are not run).
+fn note_left_out_use() {
+    let n = RT_LEFT_OUT_USES.fetch_add(1, Ordering::Relaxed) + 1;
+    if n.is_power_of_two() {
+        let by = |i: usize| RT_LEFT_OUT[i].load(Ordering::Relaxed);
+        tracing::info!(
+            dropped = n,
+            resolve = by(0),
+            activate_rays = by(1),
+            named = by(2),
+            traversal = by(3),
+            "ray tracing off: draws and dispatches of left-out pipelines dropped so far (pipelines left out, by reason)"
+        );
+    }
+}
+
+/// Once, at the first pipeline: which of the ray-tracing switches are on, so
+/// a log shows at its top whether this run traces rays.
+fn say_ray_tracing_state() {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        let flag = |name: &str| std::env::var_os(name).is_some_and(|v| v == "1");
+        let builder = flag("VICTORY_BVH_BUILDER");
+        let asked = rt_asked();
+        let off = |name: &str| std::env::var_os(name).is_none_or(|v| v == "0");
+        tracing::info!(
+            ray_tracing = if builder { "ON (structure builder runs)" } else { "OFF (structure builder does not run)" },
+            rays_miss = flag("VICTORY_BVH_MISS"),
+            resolve_left_out = !builder && off("VICTORY_RT_RESOLVE"),
+            activate_rays_left_out = if builder { std::env::var_os("VICTORY_ACTIVATE_RAYS").is_some_and(|v| v == "0") } else { off("VICTORY_ACTIVATE_RAYS") },
+            traversal_left_out = asked.traces,
+            names_left_out = asked.names.len(),
+            "ray tracing switches"
+        );
+        if builder && (asked.traces || !asked.names.is_empty()) {
+            tracing::warn!("VICTORY_RT_LEFT_OUT with the structure builder on: the builder's results are then read by nothing");
+        }
+    });
+}
+
+/// The title created its `made`th pipeline of the ray-tracing structure
+/// builder. With the builder off (the default) none is ever made on the host
+/// and its dispatches are dropped (`draw.rs`); logged at the first and at
+/// each sixteenth.
+pub(crate) fn note_builder_pipeline(made: usize) {
+    if (made == 1 || made % 16 == 0) && !std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1") {
+        tracing::info!(
+            made,
+            "ray tracing off: structure-builder pipeline created; its dispatches are dropped and no host pipeline is made for it"
+        );
+    }
+}
+
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
+    say_ray_tracing_state();
+    let why = left_out_by(shaders);
+    if let Some(why) = why {
+        note_left_out(why, shaders);
+    }
+    why
+}
+
+fn left_out_by(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     static SKIP_RT_RESOLVE: OnceLock<bool> = OnceLock::new();
     let skip_rt = *SKIP_RT_RESOLVE.get_or_init(|| {
         let builder = std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1");
@@ -68,7 +207,7 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
         std::env::var_os("VICTORY_RT_RESOLVE").is_none_or(|v| v == "0")
     });
     if skip_rt && named(shaders, b"CS_RaytracingResolve") {
-        return Some("shades ray-tracing hits without BVH, left out");
+        return Some(REASON_RESOLVE);
     }
     static SKIP_ACTIVATE_RAYS: OnceLock<bool> = OnceLock::new();
     let skip_activate = *SKIP_ACTIVATE_RAYS.get_or_init(|| {
@@ -79,7 +218,15 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
         std::env::var_os("VICTORY_ACTIVATE_RAYS").is_none_or(|v| v == "0")
     });
     if skip_activate && named(shaders, b"CS_ScreenProbes_ActivateRays") {
-        return Some("ray activation shader without BVH, left out");
+        return Some(REASON_ACTIVATE);
+    }
+        // Only when asked for (`VICTORY_RT_LEFT_OUT`), and then whatever the builder does.
+    let asked = rt_asked();
+    if asked.names.iter().any(|name| named(shaders, name)) {
+        return Some(REASON_NAMED);
+    }
+    if asked.traces && traces_rays(shaders) {
+        return Some(REASON_TRACES);
     }
     None
 }
@@ -222,6 +369,7 @@ pub(crate) fn waiting() -> u64 {
 /// queues it on first use.
 pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if p.left_out.is_some() {
+        note_left_out_use();
         return None;
     }
     // A still-pending pipeline was requested by the title too. Prewarm it
@@ -558,6 +706,16 @@ fn drained() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rt_left_out_reads_traces_and_name_fragments() {
+        let none = parse_rt_asked("");
+        assert!(!none.traces && none.names.is_empty());
+        assert!(parse_rt_asked("none").names.is_empty());
+        let asked = parse_rt_asked(" Traces , CS_RTShadowTrace,,CS_LaserLight ");
+        assert!(asked.traces);
+        assert_eq!(asked.names, vec![b"CS_RTShadowTrace".to_vec(), b"CS_LaserLight".to_vec()]);
+    }
 
     #[test]
     fn worker_count_follows_the_processors_and_the_switch() {

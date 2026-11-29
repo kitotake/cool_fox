@@ -177,6 +177,12 @@ pub struct NativeProgram {
 }
 
 impl NativeProgram {
+    /// Whether the program walks ray-tracing structures: its code runs the
+    /// console's ray-tracing node test ([`crate::gfx10::runs_ray_test`]).
+    pub fn traces_rays(&self) -> bool {
+        crate::gfx10::runs_ray_test(&self.code)
+    }
+
     /// The code with each render target's export patched for its full
     /// 32-bit format, so exports carry the shader's values unconverted (as
     /// the console does at pipeline creation for that format).

@@ -588,6 +588,7 @@ fn hand_out(
         let mut b = BUILDER.lock().unwrap_or_else(|e| e.into_inner());
         b.pipelines.push(host.clone());
         b.whole = false;
+        make::note_builder_pipeline(b.pipelines.len());
     }
     let pipeline = Box::new(Pipeline {
         object: Object::new(&FUNCTIONS),

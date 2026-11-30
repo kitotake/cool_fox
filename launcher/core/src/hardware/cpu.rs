@@ -27,7 +27,9 @@ fn avx2() -> Probed<bool> {
 #[cfg(target_arch = "x86_64")]
 fn brand_string() -> Option<String> {
     use std::arch::x86_64::__cpuid;
-    // SAFETY: CPUID is available on every x86_64 CPU.
+    // SAFETY: CPUID is available on every x86_64 CPU. (`__cpuid` is a safe fn on recent
+    // toolchains and unsafe on older ones, hence the allow.)
+    #[allow(unused_unsafe)]
     unsafe {
         if __cpuid(0x8000_0000).eax < 0x8000_0004 {
             return None;

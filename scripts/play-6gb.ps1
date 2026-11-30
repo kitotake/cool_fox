@@ -32,6 +32,9 @@ param(
     # (found by decoding the code), or name fragments, e.g. "traces,CS_RTShadowTrace". Empty: not asked.
     [string]$RtLeftOut = "",
     [string]$LogFilter = "warn,victory_gpu::pipeline::make=info",
+    # Light that stands in for the ray-traced indirect light (ambient.rs): the share of the estimate, 1 = all of it.
+    # Without rays the title's own pass leaves shadowed areas black and, in blocks of tiles, what its probes held.
+    [double]$Ambient = 0.85,
     # Skip the warming of the host pipelines a previous run recorded (a first run with a new -Cache has none to warm).
     [switch]$NoWarm,
     [string]$Log = "$env:TEMP\ochin-nvidia-6gb.log"
@@ -109,7 +112,7 @@ $env:VICTORY_EARLY_TEXTURES_MS = "32"
 
 # Picture fixes, lighting and anti-black-texture controls
 $env:VICTORY_KEEP_SHOWN = "1"
-$env:VICTORY_AMBIENT = "0.85"
+$env:VICTORY_AMBIENT = $Ambient.ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:VICTORY_AMBIENT_SPECULAR = "0.5,0.0"
 $env:VICTORY_AMBIENT_AIR = "1.5"
 $env:VICTORY_WATER_TILE_SLOTS = "1"

@@ -80,3 +80,4 @@ Thumbs.db
 
 # Measured sessions written by scripts/bench.ps1
 /bench-results/
+launcher/src-tauri/target/

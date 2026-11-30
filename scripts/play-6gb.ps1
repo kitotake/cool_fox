@@ -1,4 +1,4 @@
-﻿# ochin-nvidia optimized launcher preset for 6GB VRAM GPUs (e.g. RTX 3050 6GB Laptop, GTX 1660 Super)
+﻿# coolfox-ochin-nvidia optimized launcher preset for 6GB VRAM GPUs (e.g. RTX 3050 6GB Laptop, GTX 1660 Super)
 # Single source of the 6GB settings: Play-VIctory-6GB.cmd only calls this script (no second copy to keep in sync).
 # NOTE: UNVERIFIED preset (see tools/README-FUSION.txt). Only settings that this build's Rust code reads are exported;
 # the ones it does not know yet are listed in the block "Not exported" below.
@@ -12,8 +12,8 @@
 # - Native mouse camera look (PR #9)
 param(
     [Parameter(Mandatory = $true)][string]$Game,
-    [string]$Cache = "$env:LOCALAPPDATA\ochin-nvidia\cache-opt",
-    [string]$Data = "$env:LOCALAPPDATA\ochin-nvidia\data",
+    [string]$Cache = "$env:LOCALAPPDATA\coolfox-ochin-nvidia\cache-opt",
+    [string]$Data = "$env:LOCALAPPDATA\coolfox-ochin-nvidia\data",
     # Empty = VICTORY_EXE, else target\release\victory.exe of this tree (worked out below: a default computed here ended
     # with an empty $PSScriptRoot, and the first run looked for "\..\target\release\victory.exe").
     [string]$Exe = "",
@@ -37,7 +37,7 @@ param(
     [double]$Ambient = 0.85,
     # Skip the warming of the host pipelines a previous run recorded (a first run with a new -Cache has none to warm).
     [switch]$NoWarm,
-    [string]$Log = "$env:TEMP\ochin-nvidia-6gb.log"
+    [string]$Log = "$env:TEMP\coolfox-ochin-nvidia-6gb.log"
 )
 
 foreach ($v in "VICTORY_CAPTURE", "VICTORY_CAPTURE_FRAMES", "VICTORY_DUMP_TARGETS", "VICTORY_LEVELS_ON_DEMAND", "VICTORY_SKIP_PIPELINES", "VICTORY_TEXTURE_BUDGET_MB", "VICTORY_TEXTURE_ROOM_PERCENT", "VICTORY_CARD_ROOM_FOR_TARGETS_MB") {
@@ -206,7 +206,7 @@ foreach ($other in "diag", "debug") {
 # Auto-maintain and run native victory.exe
 $targetExe = $Exe
 
-Write-Host "Starting ochin-nvidia 6GB preset (Executable: $(Split-Path -Leaf $targetExe), Console: $Console, Windows BAR: ${WindowsBarMB}MB, Card Steps: 2, Relay: 2)..."
+Write-Host "Starting coolfox-ochin-nvidia 6GB preset (Executable: $(Split-Path -Leaf $targetExe), Console: $Console, Windows BAR: ${WindowsBarMB}MB, Card Steps: 2, Relay: 2)..."
 # Warm the host pipelines a previous run recorded, as Play-VIctory.cmd does (the old 6GB launcher went through it).
 # Without it they are made while playing and their draws are dropped meanwhile: the 27/11 runs show 462-775 draws a
 # frame dropped and up to 349 pipelines being made. The first run on a cache folder records them (VICTORY_PIPELINE_BOOK).

@@ -365,8 +365,8 @@ fn six_gb_preset(o: &PresetOptions) -> Preset {
     let scale = if resolution > 0 { format_scale(resolution as f64 / out_height) } else { "0.5".into() };
 
     let mut vars = vec![
-        force("VICTORY_CACHE_DIR", "%LOCALAPPDATA%\\ochin-nvidia\\cache-opt"),
-        force("VICTORY_DATA_DIR", "%LOCALAPPDATA%\\ochin-nvidia\\data"),
+        force("VICTORY_CACHE_DIR", "%LOCALAPPDATA%\\coolfox-ochin-nvidia\\cache-opt"),
+        force("VICTORY_DATA_DIR", "%LOCALAPPDATA%\\coolfox-ochin-nvidia\\data"),
         force("VICTORY_DISPLAY_MODE", &display),
         force("VICTORY_WINDOW_MAX", &display),
         dflt("VICTORY_KEYS", "25:Enter,30:Enter,35:Enter,40:Enter,45:Enter,50:Enter,55:Enter"),
@@ -411,7 +411,7 @@ fn six_gb_preset(o: &PresetOptions) -> Preset {
     Preset {
         id: "6gb".into(),
         name: "6 GB VRAM".into(),
-        description: "ochin-nvidia preset for 6 GB cards (RTX 3050 6GB Laptop, GTX 1660 Super): 1280x720 display mode, ray tracing off, fixed texture budget, ReBAR-mapped VRAM. Single source of the values: scripts/play-6gb.ps1.".into(),
+        description: "coolfox-ochin-nvidia preset for 6 GB cards (RTX 3050 6GB Laptop, GTX 1660 Super): 1280x720 display mode, ray tracing off, fixed texture budget, ReBAR-mapped VRAM. Single source of the values: scripts/play-6gb.ps1.".into(),
         supported_hardware: SupportedHardware { vendors: vec![], target_vram_gb: Some(6), notes: "Written for 6 GB cards. Check that the GPU supports shader model 6.6 and mesh shaders; the script does not.".into() },
         stability: Stability::Unverified,
         environment: EnvSpec {
@@ -429,7 +429,7 @@ fn six_gb_preset(o: &PresetOptions) -> Preset {
         smooth_motion_copy: false,
         cwd: Cwd::RunnerDir,
         warm: if o.no_warm { None } else { Some(Warm { jobs: 2 }) },
-        log_target: Some(LogTarget::TempFile { name: "ochin-nvidia-6gb.log".into() }),
+        log_target: Some(LogTarget::TempFile { name: "coolfox-ochin-nvidia-6gb.log".into() }),
         options: vec![
             PresetOption::Console, PresetOption::Resolution, PresetOption::DisplayMode, PresetOption::WindowsBarMb,
             PresetOption::CardBuffersMb, PresetOption::TextureBudgetMb, PresetOption::RtLeftOut, PresetOption::NoWarm,

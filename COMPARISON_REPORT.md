@@ -1,18 +1,18 @@
-# COMPARISON_REPORT — cool_fox vs coolfox-ochin-nvidia
+# COMPARISON_REPORT — cool_fox vs ochin-nvidia
 
 > Statut : audit **statique** (Git + lecture de code). Aucune compilation ni mesure n'a été possible (voir PERFORMANCE_REPORT.md).
 > Niveau de preuve noté pour chaque point : **[LU]** diff lu en détail, **[TITRE]** déduit du message de commit seulement.
 
 ## 1. Provenance et licences [vérifié]
 - Les deux dépôts sont des forks de **VIctory** (Marvisak) via `avatarmanz/VIctory-7900XTX`. Ancêtre commun : `0a43566` (2026-11-25).
-- Depuis cet ancêtre : `cool_fox` +16 commits (kitotake 8, codec_d 6, nomore1llusions 2) ; `coolfox-ochin-nvidia` +76 commits (Washington 40, trustno1-coder 22, + 8 contributeurs).
+- Depuis cet ancêtre : `cool_fox` +16 commits (kitotake 8, codec_d 6, nomore1llusions 2) ; `ochin-nvidia` +76 commits (Washington 40, trustno1-coder 22, + 8 contributeurs).
 - Licence : **GPL-3.0-or-later des deux côtés**, fichiers `LICENSE` identiques octet par octet, `Cargo.toml` identiques sur ce champ. Fusion juridiquement compatible dans le sens ochin → cool_fox.
 - Les deux README annoncent une exception d'actifs (`docs/asset-policy.md`) : à relire avant toute redistribution de binaires.
-- `coolfox-ochin-nvidia` cite `XCL` (GPL-2.0-only) comme « lu, aucun code repris ». **Ne rien reprendre de XCL** (GPL-2.0-only incompatible avec GPL-3.0).
+- `ochin-nvidia` cite `XCL` (GPL-2.0-only) comme « lu, aucun code repris ». **Ne rien reprendre de XCL** (GPL-2.0-only incompatible avec GPL-3.0).
 - Attribution : beaucoup de commits d'ochin sont eux-mêmes des portages d'autres forks (fxceless PR 1266, 1189, 927, 1216 ; CuteBooty/victory-8gb ; DexNom…) et portent `Co-Authored-By: Claude`. L'intégration doit se faire par `git cherry-pick -x` (conserve auteur + hash source) et non par copier-coller.
 
 ## 2. Orientation des deux projets
-| | cool_fox | coolfox-ochin-nvidia |
+| | cool_fox | ochin-nvidia |
 |---|---|---|
 | Cible | AMD (héritage 7900 XTX) + travail récent sur le **recompilateur de shaders** | **NVIDIA RTX** de milieu/bas de gamme (RTX 3050 6 Go, 5060 Ti), 16 Go de RAM |
 | Delta depuis la base | 87 fichiers, +15 753 / −1 030 ; surtout `victory-shader/emit` (+ ~5 000 lignes de tests) | 77 fichiers, +7 543 / −544 ; surtout `victory-gpu`, scripts de lancement, loader |

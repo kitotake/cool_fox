@@ -16,6 +16,8 @@ const MAX_ENCODED_RUN: usize = 512;
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
     "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh",
+    // The launcher's own interface page (still text, still checked for embedded data).
+    "html",
 ];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
@@ -29,10 +31,16 @@ const ALLOWED_NAMES: &[&str] = &[
 ];
 
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
-const EXCEPTIONS: &[(&str, &str)] = &[(
-    "crates/victory-formats/src/bcpack-tables.bin",
-    "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
-)];
+const EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "crates/victory-formats/src/bcpack-tables.bin",
+        "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
+    ),
+    (
+        "launcher/src-tauri/icons/icon.ico",
+        "the launcher's own application icon, the one file `bundle.icon` of launcher/src-tauri/tauri.conf.json names; nothing from the game (docs/asset-policy.md)",
+    ),
+];
 
 /// Signatures of formats that must never be committed.
 const FORBIDDEN_MAGIC: &[(&[u8], &str)] = &[
@@ -229,6 +237,17 @@ mod tests {
     #[test]
     fn repository_passes_policy() {
         super::run(&crate::workspace_root(), false).unwrap();
+    }
+
+    /// An exception that names a file no longer there is a stale hole in the
+    /// allowlist: it would let that path back in unchecked.
+    #[test]
+    fn every_exception_names_a_file_of_the_repository() {
+        let root = crate::workspace_root();
+        for (path, reason) in super::EXCEPTIONS {
+            assert!(root.join(path).is_file(), "exception for a missing file: {path}");
+            assert!(!reason.is_empty(), "exception without a reason: {path}");
+        }
     }
 
     #[test]

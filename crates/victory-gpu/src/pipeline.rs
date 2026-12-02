@@ -470,13 +470,14 @@ pub(crate) fn making() -> u64 {
 #[cfg(all(windows, feature = "diagnostics"))]
 static DROPS: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
-/// Shader hashes as printed in the pipeline diagnostics.
+/// Shader hashes as printed in the pipeline diagnostics, separated by commas
+/// or white space (a list kept in a file has one a line). `none` is the
+/// launchers' spelling of an empty list and is not a malformed hash.
 #[cfg(windows)]
 fn parse_skip_hashes(value: &str) -> std::collections::HashSet<String> {
     value
-        .split(',')
-        .map(str::trim)
-        .filter(|hash| !hash.is_empty())
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|hash| !hash.is_empty() && !hash.eq_ignore_ascii_case("none"))
         .filter_map(|hash| {
             if hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 Some(hash.to_ascii_lowercase())
@@ -813,14 +814,53 @@ pub fn save_pipeline_cache() {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(all(windows, feature = "diagnostics"))]
+    /// A depth-stencil subobject of the second kind (21) with the bounds test
+    /// on is another pipeline than the same one without it. (The test of the
+    /// rest of this feature, `pipeline/depth_bounds_test.rs`, is in no module
+    /// and does not build any more: it needs a device and fields that are gone.)
+    #[cfg(windows)]
+    #[test]
+    fn depth_bounds_flag_changes_the_stream_state() {
+        use windows::Win32::Graphics::Direct3D12::D3D12_DEPTH_STENCIL_DESC1;
+
+        #[repr(C, align(8))]
+        struct Depth1(u32, D3D12_DEPTH_STENCIL_DESC1);
+
+        let mut g = super::host::GraphicsState::default();
+        let mut depth = Depth1(21, D3D12_DEPTH_STENCIL_DESC1::default());
+        let read = |g: &mut super::host::GraphicsState, d: &Depth1| {
+            // SAFETY: a whole kind-21 subobject.
+            unsafe { g.read(21, std::ptr::from_ref(d).cast()) };
+        };
+        read(&mut g, &depth);
+        let disabled = g.describe();
+        depth.1.DepthBoundsTestEnable = true.into();
+        read(&mut g, &depth);
+        assert!(g.describe() != disabled, "enabled bounds must have a different pipeline key");
+        depth.1.DepthBoundsTestEnable = false.into();
+        read(&mut g, &depth);
+        assert_eq!(g.describe(), disabled);
+    }
+
+    // Not behind `diagnostics`: the parser is not, and a test that only builds
+    // with that feature went unnoticed when it stopped compiling.
+    #[cfg(windows)]
     #[test]
     fn skip_hashes_accepts_full_hashes_only() {
         assert!(super::parse_skip_hashes(" , ").is_empty());
+        // The result is a set: compare as a set, order is not defined.
+        let expected: std::collections::HashSet<String> =
+            ["0123456789abcdef", "0011223344556677"].into_iter().map(String::from).collect();
         assert_eq!(
             super::parse_skip_hashes(" 0123456789ABCDEF, 0123456789abcde, xyz, 0011223344556677,"),
-            ["0123456789abcdef", "0011223344556677"]
+            expected
         );
+        // One hash a line, as a file holds them; `none` means no hash at all.
+        assert_eq!(super::parse_skip_hashes("0123456789abcdef\r\n0011223344556677\n"), expected);
+        assert!(super::parse_skip_hashes("none").is_empty());
+        assert!(super::parse_skip_hashes(" NONE ").is_empty());
+        // A hash with a typo is still refused, not silently kept.
+        assert!(super::parse_skip_hashes("0123456789abcdeg").is_empty());
     }
 
     use super::*;

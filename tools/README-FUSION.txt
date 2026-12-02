@@ -1,4 +1,4 @@
-CE ZIP = code de la branche fusion/staging-unverified (cool_fox + 37 cherry-picks d'coolfox-ochin-nvidia)
+CE ZIP = code de la branche fusion/staging-unverified (cool_fox + 37 cherry-picks d'ochin-nvidia)
 STATUT : NON COMPILE, NON TESTE (aucune toolchain Rust/Windows disponible lors de la creation).
 
 Historique Git complet (toutes les branches, tags baseline) : cool_fox_fusion.bundle

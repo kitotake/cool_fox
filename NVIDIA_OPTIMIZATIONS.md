@@ -1,4 +1,4 @@
-# NVIDIA_OPTIMIZATIONS — optimisations d'coolfox-ochin-nvidia
+# NVIDIA_OPTIMIZATIONS — optimisations d'ochin-nvidia
 
 Légende preuve : **[LU]** diff lu ; **[TITRE]** message de commit seulement (à relire avant intégration).
 Catégories A–E et priorités P0–P3 selon la mission. Aucune « décision » ci-dessous n'est validée par un benchmark.

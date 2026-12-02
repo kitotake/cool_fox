@@ -8,7 +8,7 @@ Principe : `cool_fox` reste maître. Les changements d'ochin entrent par `git ch
 | `main` (tag `baseline-cool_fox-4117419`) | cool_fox d'origine | intact |
 | `fusion/ochin-audit` | **ce document + rapports** (aucun code modifié) | documentation seule |
 | `fusion/staging-unverified` | 37 cherry-picks séquentiels d'ochin, 30 laissés de côté pour conflit | **NON COMPILÉ, NON TESTÉ** |
-| `coolfox-ochin-nvidia` | dépôt original, non modifié, tag `baseline-ochin-*` | intact |
+| `ochin-nvidia` | dépôt original, non modifié, tag `baseline-ochin-*` | intact |
 
 ## Flux par système
 ```

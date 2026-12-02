@@ -1,3 +1,4 @@
 # CHANGELOG (branche fusion/ochin-audit)
+- 2026-12-01 : audit CI/robustesse (docs/audit-2026-12-01.md, avec la liste des fichiers Rust hors de tout module). Clippy `-D warnings` (toolchain 1.98.1) et `cargo xtask policy` rétablis ; correction d'une panique du traducteur (`ir.rs`) trouvée par fuzz, avec tests de non-régression ; `translate` isolé par `catch_unwind` dans `shader_cache` ; `VICTORY_SKIP_PIPELINES` accepte retours à la ligne et `none` ; `play-6gb.ps1` valide `-Resolution`. Rien de ceci n'a été exécuté sur GPU.
 - 2026-11-28 : audit initial. Ajout de COMPARISON_REPORT, SHADER_ANALYSIS, NVIDIA_OPTIMIZATIONS, FUSION_ARCHITECTURE, PERFORMANCE_REPORT, TODO_OPTIMIZATIONS. **Aucune modification de code sur cette branche.**
-- Branche `fusion/staging-unverified` : 37 cherry-picks (`-x`) d'coolfox-ochin-nvidia, non compilés.
+- Branche `fusion/staging-unverified` : 37 cherry-picks (`-x`) d'ochin-nvidia, non compilés.

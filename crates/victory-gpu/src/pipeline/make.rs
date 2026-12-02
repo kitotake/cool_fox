@@ -178,7 +178,7 @@ fn say_ray_tracing_state() {
 /// and its dispatches are dropped (`draw.rs`); logged at the first and at
 /// each sixteenth.
 pub(crate) fn note_builder_pipeline(made: usize) {
-    if (made == 1 || made % 16 == 0) && !std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1") {
+    if (made == 1 || made.is_multiple_of(16)) && !std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1") {
         tracing::info!(
             made,
             "ray tracing off: structure-builder pipeline created; its dispatches are dropped and no host pipeline is made for it"

@@ -118,14 +118,37 @@ pub fn precompile(container: &[u8]) -> Result<bool, String> {
 /// The translation of a console shader container, from the cache when
 /// there is one.
 pub(crate) fn host_shader(container: &[u8]) -> Result<HostShader, String> {
-    let translate = |c: &[u8]| victory_shader::emit::translate(c).map_err(|e| e.to_string());
     let shader = match CACHE.get() {
-        Some(cache) => cached(cache, &build(), container, translate),
-        None => translate(container),
+        Some(cache) => cached(cache, &build(), container, translate_guarded),
+        None => translate_guarded(container),
     }?;
     #[cfg(feature = "diagnostics")]
     let shader = paired_override(container, shader);
     Ok(shader)
+}
+
+/// [`victory_shader::emit::translate`], where a panic in it is a shader that
+/// does not translate, as any other failure is: refused and logged by the
+/// caller (the panic hook has logged the panic itself), not a title that
+/// ends. The translator is fed the title's own bytes and runs where a panic
+/// cannot unwind (a call from the title).
+fn translate_guarded(container: &[u8]) -> Result<HostShader, String> {
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        victory_shader::emit::translate(container)
+    }));
+    match done {
+        Ok(done) => done.map_err(|e| e.to_string()),
+        Err(payload) => Err(format!("the translator panicked: {}", panic_message(&*payload))),
+    }
+}
+
+/// The text a panic carried (`panic!` with a literal or with arguments).
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "(no message)".to_owned())
 }
 
 /// Try cache entries made by the paired-wave translator for the 32-lane,
@@ -478,5 +501,18 @@ mod tests {
         assert_eq!(decode(&bytes[..bytes.len() - 1]), None);
         assert_eq!(decode(&[bytes.as_slice(), &[0]].concat()), None);
         assert_eq!(decode(b"VSH0"), None);
+    }
+
+    #[test]
+    fn a_panic_of_the_translator_is_a_refusal_with_its_text() {
+        // Bytes that are no container are refused, not a panic.
+        assert!(translate_guarded(&[]).is_err());
+        assert!(translate_guarded(b"DXBC").is_err());
+        let p = std::panic::catch_unwind(|| panic!("plain")).unwrap_err();
+        assert_eq!(panic_message(&*p), "plain");
+        let p = std::panic::catch_unwind(|| panic!("index {}", 128)).unwrap_err();
+        assert_eq!(panic_message(&*p), "index 128");
+        let p = std::panic::catch_unwind(|| std::panic::panic_any(7u8)).unwrap_err();
+        assert_eq!(panic_message(&*p), "(no message)");
     }
 }

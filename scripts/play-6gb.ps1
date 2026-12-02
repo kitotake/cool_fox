@@ -1,4 +1,4 @@
-﻿# coolfox-ochin-nvidia optimized launcher preset for 6GB VRAM GPUs (e.g. RTX 3050 6GB Laptop, GTX 1660 Super)
+﻿# ochin-nvidia optimized launcher preset for 6GB VRAM GPUs (e.g. RTX 3050 6GB Laptop, GTX 1660 Super)
 # Single source of the 6GB settings: Play-VIctory-6GB.cmd only calls this script (no second copy to keep in sync).
 # NOTE: UNVERIFIED preset (see tools/README-FUSION.txt). Only settings that this build's Rust code reads are exported;
 # the ones it does not know yet are listed in the block "Not exported" below.
@@ -12,15 +12,15 @@
 # - Native mouse camera look (PR #9)
 param(
     [Parameter(Mandatory = $true)][string]$Game,
-    [string]$Cache = "$env:LOCALAPPDATA\coolfox-ochin-nvidia\cache-opt",
-    [string]$Data = "$env:LOCALAPPDATA\coolfox-ochin-nvidia\data",
+    [string]$Cache = "$env:LOCALAPPDATA\ochin-nvidia\cache-opt",
+    [string]$Data = "$env:LOCALAPPDATA\ochin-nvidia\data",
     # Empty = VICTORY_EXE, else target\release\victory.exe of this tree (worked out below: a default computed here ended
     # with an empty $PSScriptRoot, and the first run looked for "\..\target\release\victory.exe").
     [string]$Exe = "",
     [ValidateSet("series-s", "series-x")][string]$Console = "series-s",
     [double]$FrameIntervalMs = 0.0,
     # 720 = the title's own upscaler default (2/3 of 1080); 540 renders at 960x540 and upscales.
-    [string]$Resolution = "720",
+    [ValidatePattern('^(\d{3,4})?$')][string]$Resolution = "720",
     [string]$DisplayMode = "1280x720",
     [switch]$NoSmoothMotion,
     [int]$WindowsBarMB = 3072,
@@ -37,7 +37,7 @@ param(
     [double]$Ambient = 0.85,
     # Skip the warming of the host pipelines a previous run recorded (a first run with a new -Cache has none to warm).
     [switch]$NoWarm,
-    [string]$Log = "$env:TEMP\coolfox-ochin-nvidia-6gb.log"
+    [string]$Log = "$env:TEMP\ochin-nvidia-6gb.log"
 )
 
 foreach ($v in "VICTORY_CAPTURE", "VICTORY_CAPTURE_FRAMES", "VICTORY_DUMP_TARGETS", "VICTORY_LEVELS_ON_DEMAND", "VICTORY_SKIP_PIPELINES", "VICTORY_TEXTURE_BUDGET_MB", "VICTORY_TEXTURE_ROOM_PERCENT", "VICTORY_CARD_ROOM_FOR_TARGETS_MB") {
@@ -145,6 +145,10 @@ if ($PSBoundParameters.ContainsKey('FrameIntervalMs')) {
 $outHeight = if ($Console -eq "series-x") { 2160 } else { 1080 }
 if ($Resolution) {
     $scaleVal = [int]$Resolution / $outHeight
+    # The runtime ignores a scale outside 0.2..1.0 (hooks.rs `parse_scale`) and renders at native size: say so here instead.
+    if ($scaleVal -lt 0.2 -or $scaleVal -gt 1.0) {
+        throw "-Resolution $Resolution must be between $([int]($outHeight * 0.2)) and $outHeight for $Console (0.2 to 1.0 of the output height)."
+    }
     $env:VICTORY_RENDER_SCALE = $scaleVal.ToString('0.####', [Globalization.CultureInfo]::InvariantCulture)
 } else {
     $env:VICTORY_RENDER_SCALE = "0.5"
@@ -206,7 +210,7 @@ foreach ($other in "diag", "debug") {
 # Auto-maintain and run native victory.exe
 $targetExe = $Exe
 
-Write-Host "Starting coolfox-ochin-nvidia 6GB preset (Executable: $(Split-Path -Leaf $targetExe), Console: $Console, Windows BAR: ${WindowsBarMB}MB, Card Steps: 2, Relay: 2)..."
+Write-Host "Starting ochin-nvidia 6GB preset (Executable: $(Split-Path -Leaf $targetExe), Console: $Console, Windows BAR: ${WindowsBarMB}MB, Card Steps: 2, Relay: 2)..."
 # Warm the host pipelines a previous run recorded, as Play-VIctory.cmd does (the old 6GB launcher went through it).
 # Without it they are made while playing and their draws are dropped meanwhile: the 27/11 runs show 462-775 draws a
 # frame dropped and up to 349 pipelines being made. The first run on a cache folder records them (VICTORY_PIPELINE_BOOK).

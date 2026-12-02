@@ -7,7 +7,7 @@
 - Les shaders sont produits par un **recompilateur** (`crates/victory-shader`, module `emit/`) qui traduit du bytecode console en DXIL pour D3D12. La comparaison pertinente porte donc sur le *lowering* (Wave64/Wave32, mémoire, BVH, rectangles), pas sur du HLSL. La section « HLSL / Shader Model / mesh shaders » de la mission ne s'applique pas telle quelle.
 
 ## Où chaque projet a investi (mesuré par `git diff --stat` vs ancêtre)
-| Zone | cool_fox | coolfox-ochin-nvidia |
+| Zone | cool_fox | ochin-nvidia |
 |---|---|---|
 | `emit/lower.rs` | +686 lignes | +289 lignes |
 | `emit/mod.rs` | +246 | +42 |

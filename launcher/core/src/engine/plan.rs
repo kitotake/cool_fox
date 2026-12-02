@@ -411,8 +411,8 @@ mod tests {
         assert_eq!(p.env["VICTORY_SKIP_PIPELINES"], "abcd1234abcd1234");
         assert!(!p.env.contains_key("VICTORY_CAPTURE"));
         assert_eq!(p.env["VICTORY_KEYS"], "1:A");
-        assert_eq!(p.log_file.unwrap(), f.t.path().join("tmp/coolfox-ochin-nvidia-6gb.log"));
-        assert_eq!(p.paths.cache_dir.path.unwrap(), f.t.path().join("lad/coolfox-ochin-nvidia/cache-opt"));
+        assert_eq!(p.log_file.unwrap(), f.t.path().join("tmp/ochin-nvidia-6gb.log"));
+        assert_eq!(p.paths.cache_dir.path.unwrap(), f.t.path().join("lad/ochin-nvidia/cache-opt"));
     }
 
     #[test]

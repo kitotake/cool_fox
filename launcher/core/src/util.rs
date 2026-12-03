@@ -1,10 +1,18 @@
 //! Small helpers: UTC timestamps without a date crate, path normalisation, slugs.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Locks `mutex`, also when a thread panicked while it held it. The data is left as that thread
+/// left it: every lock in this crate guards a value that is replaced whole or only read, so no
+/// half-made state can be seen, and one panic must not turn every later call into a panic.
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `YYYY-MM-DD HH:MM:SS` (UTC) for a unix time.
@@ -102,6 +110,11 @@ pub mod testutil {
             p
         }
     }
+    impl Default for TempDir {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
     impl Drop for TempDir {
         fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
     }
@@ -121,6 +134,18 @@ mod tests {
         assert!(is_within(Path::new("/a/b/../b/c"), Path::new("/a/b")));
         assert!(!is_within(Path::new("/a/bc"), Path::new("/a/b")));
         assert!(is_within(Path::new("/a/b"), Path::new("/a/b/")));
+    }
+    #[test]
+    fn lock_takes_the_data_of_a_poisoned_mutex() {
+        let m = std::sync::Arc::new(Mutex::new(7));
+        let m2 = m.clone();
+        let _ = std::thread::spawn(move || {
+            let _held = m2.lock().unwrap();
+            panic!("a panic with the lock held");
+        })
+        .join();
+        assert!(m.is_poisoned());
+        assert_eq!(*lock(&m), 7);
     }
     #[test]
     fn slugs() {

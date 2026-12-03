@@ -2586,8 +2586,8 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
         assert_eq!(left, 0, "the record that did not fit took the rest");
     }
 
-    /// As above where a record that does not fit takes nothing
-    /// (`VICTORY_INDIRECT_REST=0`): those after it that fit run.
+    /// As above where a record that does not fit takes nothing (the
+    /// default, `VICTORY_INDIRECT_REST` not `1`): those after it that fit run.
     #[test]
     fn warp_a_record_that_does_not_fit_may_take_nothing() {
         let Some((left, out)) = four_records_of_a_group(false) else {
@@ -2661,7 +2661,9 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
     /// The list's budget starts empty at each submission, wherever it
     /// lives (the card's copy is zeroed in the list): a recording whose
     /// clamps spend all of it is followed, after the reset, by one whose
-    /// small record still runs.
+    /// small record still runs. The records spend the budget to the last
+    /// unit, so that what a record that does not fit takes (`rest`) is not
+    /// what this looks at.
     #[test]
     fn host_list_budget_starts_empty_at_each_submission() {
         let Some(host) = super::host() else {
@@ -2694,7 +2696,9 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
             }
             sig.unwrap()
         };
-        // Three records of 65,535 x 16 groups: about half the budget each.
+        // Three records of 16,384 x 64 groups, 2^20 in all, the most a record
+        // is let run (GROUPS): half the budget each, so the first two take
+        // all of it and the third, and what comes after, is refused.
         let Some((big, big_ptr)) = host.shared_buffer(3 * u64::from(STRIDE)) else {
             return;
         };
@@ -2707,7 +2711,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
         // SAFETY: mapped buffers of these sizes; nothing runs yet.
         unsafe {
             for i in 0..3 {
-                let words = [65535u32, 16, 1];
+                let words = [16384u32, 64, 1];
                 std::ptr::copy_nonoverlapping(
                     words.as_ptr().cast::<u8>(),
                     big_ptr.add(i * STRIDE as usize),
@@ -3144,13 +3148,24 @@ void main(uint3 group : SV_GroupID, uint3 thread : SV_DispatchThreadID) {
     }
 
     /// Records past the list's budget come out empty, and one read by many
-    /// executions is charged for each.
+    /// executions is charged for each, whether a record that does not fit
+    /// takes the rest of the budget or nothing.
     #[test]
     fn warp_batch_charges_every_execution() {
         let Some(mut warp) = WarpHarness::new() else {
             return;
         };
-        let pass = make_from(&warp.device, batch::SOURCE).expect("the batched clamp must compile on WARP");
+        batch_charges_every_execution(&mut warp, true);
+        batch_charges_every_execution(&mut warp, false);
+    }
+
+    /// The charges of [`warp_batch_charges_every_execution`] with `rest` as
+    /// given (`VICTORY_INDIRECT_REST=1`) and not as the environment has it,
+    /// as `four_records_of_a_group` does: what is left of the budget after a
+    /// record that does not fit is the one thing that depends on it.
+    fn batch_charges_every_execution(warp: &mut WarpHarness, rest: bool) {
+        let source = batch::SOURCE.replace("REST ?", if rest { "true ?" } else { "false ?" });
+        let pass = make_from(&warp.device, &source).expect("the batched clamp must compile on WARP");
         const BUDGET: u32 = 1 << 27;
         // 2^26 vertices each, as much as a draw is let run: two fill it.
         for (times, records, filled) in [(1u32, 3u64, 2usize), (2, 1, 1), (1, 1, 1), (3, 1, 0)] {
@@ -3188,9 +3203,16 @@ void main(uint3 group : SV_GroupID, uint3 thread : SV_DispatchThreadID) {
                     (0..records as usize).map(|r| back_ptr.cast::<u32>().add(r * batch::SLOT as usize / 4).read_volatile()).collect(),
                 )
             };
-            assert_eq!(out.iter().filter(|&&v| v == 1 << 22).count(), filled, "{times} times {records}: {out:?}");
+            assert_eq!(out.iter().filter(|&&v| v == 1 << 22).count(), filled, "rest {rest}, {times} times {records}: {out:?}");
             assert!(out.iter().all(|&v| v == 0 || v == 1 << 22));
-            assert_eq!(spent, BUDGET.min((1 << 26) * times * records as u32));
+            // Taking the rest, a record that does not fit leaves the budget
+            // spent; taking nothing, it holds what the records that fit cost.
+            let charged = if rest {
+                BUDGET.min((1 << 26) * times * records as u32)
+            } else {
+                (1 << 26) * times * filled as u32
+            };
+            assert_eq!(spent, charged, "rest {rest}, {times} times {records}");
         }
     }
 

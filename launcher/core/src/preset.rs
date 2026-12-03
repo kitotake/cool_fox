@@ -274,7 +274,16 @@ fn any_gpu(notes: &str) -> SupportedHardware {
     SupportedHardware { vendors: vec![], target_vram_gb: None, notes: notes.into() }
 }
 
-fn cmd_preset(id: &str, name: &str, description: &str, vars: Vec<EnvVar>, action: Action, warm: bool, log: Option<&str>, note: &str) -> Preset {
+/// What a `Play-VIctory.cmd` preset says of itself.
+struct CmdWords<'a> {
+    id: &'a str,
+    name: &'a str,
+    description: &'a str,
+    note: &'a str,
+}
+
+fn cmd_preset(words: CmdWords, vars: Vec<EnvVar>, action: Action, warm: bool, log: Option<&str>) -> Preset {
+    let CmdWords { id, name, description, note } = words;
     Preset {
         id: id.into(),
         name: name.into(),
@@ -441,31 +450,27 @@ fn six_gb_preset(o: &PresetOptions) -> Preset {
 pub fn preset(id: &str, options: &PresetOptions) -> Option<Preset> {
     Some(match id {
         "pareto-residency" => cmd_preset(
-            "pareto-residency", "Pareto residency",
-            "The default settings profile (\"the default recommended settings profile\" in the README): Series S, RTX-tested residency settings, pipeline book and automatic warm-up.",
-            pareto_vars(false), Action::Run, true, None, "Play-VIctory.cmd with no argument or `pareto-residency`.",
+            CmdWords { id: "pareto-residency", name: "Pareto residency", description: "The default settings profile (\"the default recommended settings profile\" in the README): Series S, RTX-tested residency settings, pipeline book and automatic warm-up.", note: "Play-VIctory.cmd with no argument or `pareto-residency`." },
+            pareto_vars(false), Action::Run, true, None,
         ),
         "measure" => {
             let mut v = pareto_vars(false);
             v.push(force("VICTORY_LOG", "info"));
             cmd_preset(
-                "measure", "Measure",
-                "Same settings as pareto-residency with info-level logging; frame timings are appended to debugs\\victory-measure.log.",
-                v, Action::Run, true, Some("debugs/victory-measure.log"), "Play-VIctory.cmd measure.",
+                CmdWords { id: "measure", name: "Measure", description: "Same settings as pareto-residency with info-level logging; frame timings are appended to debugs\\victory-measure.log.", note: "Play-VIctory.cmd measure." },
+                v, Action::Run, true, Some("debugs/victory-measure.log"),
             )
         }
         "raytracing" => cmd_preset(
-            "raytracing", "Ray tracing",
-            "The title's own ray-traced indirect light (structure builder on). The low-resolution ambient stand-in is left off. The README says it is about a third slower.",
-            pareto_vars(true), Action::Run, true, None, "Play-VIctory.cmd raytracing.",
+            CmdWords { id: "raytracing", name: "Ray tracing", description: "The title's own ray-traced indirect light (structure builder on). The low-resolution ambient stand-in is left off. The README says it is about a third slower.", note: "Play-VIctory.cmd raytracing." },
+            pareto_vars(true), Action::Run, true, None,
         ),
         "shaders" => {
             let mut v = pareto_vars(false);
             v.push(force("VICTORY_LOG", "info"));
             cmd_preset(
-                "shaders", "Precompile shaders",
-                "Precompiles the shaders found in the configured game folder into the cache (can take several minutes). Does not start the game.",
-                v, Action::PrecompileShaders, false, Some("debugs/shaders-precompile.log"), "Play-VIctory.cmd shaders.",
+                CmdWords { id: "shaders", name: "Precompile shaders", description: "Precompiles the shaders found in the configured game folder into the cache (can take several minutes). Does not start the game.", note: "Play-VIctory.cmd shaders." },
+                v, Action::PrecompileShaders, false, Some("debugs/shaders-precompile.log"),
             )
         }
         "nvidia" => nvidia_preset(options),

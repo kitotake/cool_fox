@@ -50,6 +50,18 @@ pub struct Protected<'a> {
     pub user_dirs: Vec<PathBuf>,
 }
 
+/// Folders a clear must never empty, nor contain: the profile and its well-known folders, the
+/// program and system folders. `get` reads one environment variable.
+pub fn well_known_user_dirs(get: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    const WHOLE: [&str; 9] = ["USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PUBLIC", "SystemRoot"];
+    const IN_PROFILE: [&str; 8] = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "OneDrive", "Saved Games"];
+    let mut dirs: Vec<PathBuf> = WHOLE.iter().filter_map(|k| get(k)).map(PathBuf::from).collect();
+    for home in ["USERPROFILE", "HOME"].iter().filter_map(|k| get(k)).map(PathBuf::from) {
+        dirs.extend(IN_PROFILE.iter().map(|d| home.join(d)));
+    }
+    dirs
+}
+
 pub fn ensure_clearable(cache: &Path, p: &Protected) -> Result<()> {
     let cache = normalize(cache);
     if cache.components().count() < 4 || cache.parent().is_none() {
@@ -57,7 +69,7 @@ pub fn ensure_clearable(cache: &Path, p: &Protected) -> Result<()> {
     }
     for u in &p.user_dirs {
         if is_within(u, &cache) {
-            return Err(CoreError::Unsafe(format!("{} contains a user folder ({})", cache.display(), u.display())));
+            return Err(CoreError::Unsafe(format!("{} is, or contains, a user folder ({})", cache.display(), u.display())));
         }
     }
     let nested = |inner: Option<&Path>| inner.map(|i| is_within(i, &cache)).unwrap_or(false);
@@ -100,6 +112,7 @@ pub fn clear_cache(cache: &Path, p: &Protected) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::env::{EnvSource, MapEnv};
     use crate::util::testutil::TempDir;
 
     fn prot<'a>(data: Option<&'a Path>) -> Protected<'a> {
@@ -136,6 +149,18 @@ mod tests {
         assert!(ensure_clearable(&cache, &p).is_err());
         assert!(ensure_clearable(Path::new("/"), &prot(None)).is_err());
         assert!(ensure_clearable(Path::new("/home"), &prot(None)).is_err());
+    }
+
+    #[test]
+    fn well_known_folders_are_protected_themselves_and_not_only_their_parents() {
+        let env = MapEnv::default().with("USERPROFILE", "/u/ahmed").with("LOCALAPPDATA", "/u/ahmed/AppData/Local");
+        let p = Protected { repo_root: None, data_dir: None, game_dir: None, user_dirs: well_known_user_dirs(|k| env.get(k)) };
+        for folder in ["Documents", "Desktop", "Downloads", "Pictures", "Videos", "Music"] {
+            assert!(ensure_clearable(&Path::new("/u/ahmed").join(folder), &p).is_err(), "{folder}");
+        }
+        assert!(ensure_clearable(Path::new("/u/ahmed/AppData/Local"), &p).is_err());
+        assert!(ensure_clearable(Path::new("/u/ahmed/AppData/Local/VIctory/cache"), &p).is_ok());
+        assert!(ensure_clearable(Path::new("/u/ahmed/Documents/VIctory/cache"), &p).is_ok());
     }
 
     #[test]

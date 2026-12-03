@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-use crate::util::{format_utc, now_unix};
+use crate::util::{format_utc, lock, now_unix};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -70,7 +70,7 @@ impl LogStore {
     pub fn push(&self, source: LogSource, level: LogLevel, text: impl Into<String>) {
         let text = text.into();
         let time = format_utc(now_unix());
-        let mut g = self.inner.lock().unwrap();
+        let mut g = lock(&self.inner);
         let id = g.next_id;
         g.next_id += 1;
         if g.entries.len() == self.capacity {
@@ -93,15 +93,15 @@ impl LogStore {
 
     /// Entries with `id > after` (pass 0 for everything still held).
     pub fn entries_after(&self, after: u64) -> Vec<LogEntry> {
-        self.inner.lock().unwrap().entries.iter().filter(|e| e.id > after).cloned().collect()
+        lock(&self.inner).entries.iter().filter(|e| e.id > after).cloned().collect()
     }
 
     pub fn clear(&self) {
-        self.inner.lock().unwrap().entries.clear();
+        lock(&self.inner).entries.clear();
     }
 
     pub fn as_text(&self) -> String {
-        self.inner.lock().unwrap().entries.iter().map(|e| format!("{} [{:?}] {}", e.time, e.level, e.text)).collect::<Vec<_>>().join("\n")
+        lock(&self.inner).entries.iter().map(|e| format!("{} [{:?}] {}", e.time, e.level, e.text)).collect::<Vec<_>>().join("\n")
     }
 
     fn append_file(&self, time: &str, level: LogLevel, text: &str) {

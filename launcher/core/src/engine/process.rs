@@ -138,7 +138,7 @@ pub mod mock {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    #[derive(Debug, Clone)]
+    #[derive(Debug, Clone, Default)]
     pub struct Script {
         pub output: Vec<OutputLine>,
         /// How many `try_wait` calls return "still running" before the process exits by itself.
@@ -148,12 +148,6 @@ pub mod mock {
         pub spawn_error: Option<io::ErrorKind>,
         /// `request_stop` has no effect: only `kill` ends the process.
         pub ignore_stop_request: bool,
-    }
-
-    impl Default for Script {
-        fn default() -> Self {
-            Script { output: vec![], polls_before_exit: 0, exit_code: 0, spawn_error: None, ignore_stop_request: false }
-        }
     }
 
     impl Script {
@@ -243,6 +237,8 @@ pub mod mock {
 
 #[cfg(test)]
 mod tests {
+    // Its tests start a real process through `/bin/sh` and `/bin/sleep`: none is built on Windows.
+    #[cfg(not(windows))]
     use super::*;
 
     #[cfg(not(windows))]

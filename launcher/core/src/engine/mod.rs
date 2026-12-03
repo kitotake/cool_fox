@@ -25,7 +25,7 @@ pub use process::{CommandSpec, ExitInfo, OutputLine, ProcessHandle, ProcessRunne
 use crate::env::EnvSource;
 use crate::logs::{LogLevel, LogStore};
 use crate::preset::{Action, LogTarget};
-use crate::util::{format_utc, now_unix};
+use crate::util::{format_utc, lock, now_unix};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -93,6 +93,15 @@ impl UserError {
             message: "CoolFox could not be started.".into(),
             causes: vec!["Missing runtime files".into(), "Invalid configuration".into(), "Permission issue (for example an antivirus blocking victory.exe)".into()],
             technical_details: format!("spawning {}: {e}", program.display()),
+            actions: vec!["view_logs", "run_diagnostics"],
+        }
+    }
+    fn panicked(what: &str) -> Self {
+        UserError {
+            title: "CoolFox stopped unexpectedly".into(),
+            message: "The launcher hit an internal error while running CoolFox. You can start it again.".into(),
+            causes: vec!["A bug in the launcher".into()],
+            technical_details: format!("internal error: {what}"),
             actions: vec!["view_logs", "run_diagnostics"],
         }
     }
@@ -189,11 +198,11 @@ impl LaunchEngine {
     }
 
     pub fn status(&self) -> LaunchStatus {
-        self.status.lock().unwrap().clone()
+        lock(&self.status).clone()
     }
 
     fn update(&self, f: impl FnOnce(&mut LaunchStatus)) {
-        f(&mut self.status.lock().unwrap());
+        f(&mut lock(&self.status));
     }
 
     fn set_state(&self, state: LaunchState, step: Option<&str>) {
@@ -245,7 +254,7 @@ impl LaunchEngine {
                 self.logs.launcher(LogLevel::Info, format!("Created {} for Smooth Motion", to.display()));
             }
         }
-        *self.sink.lock().unwrap() = match (&plan.log_file, &plan.log_target) {
+        *lock(&self.sink) = match (&plan.log_file, &plan.log_target) {
             (Some(path), Some(target)) => Some(open_sink(path, target).map_err(|e| UserError::io(&format!("opening {}", path.display()), &e))?),
             _ => None,
         };
@@ -261,7 +270,7 @@ impl LaunchEngine {
     fn pump(&self, h: &mut dyn ProcessHandle) {
         for line in h.drain_output() {
             self.logs.coolfox_line(&line.text);
-            if let Some(f) = self.sink.lock().unwrap().as_mut() {
+            if let Some(f) = lock(&self.sink).as_mut() {
                 let _ = writeln!(f, "{}", line.text);
             }
         }
@@ -308,7 +317,7 @@ impl LaunchEngine {
         self.logs.launcher(LogLevel::Info, format!("Starting: {} {}", step.program.display(), step.args.join(" ")));
         let handle = self.runner.spawn(&self.spec(plan, step)).map_err(|e| UserError::spawn(&step.program, &e))?;
         let pid = handle.id();
-        *self.session.lock().unwrap() = Some(Session { handle, stop_deadline: None });
+        *lock(&self.session) = Some(Session { handle, stop_deadline: None });
         self.update(|s| {
             s.state = LaunchState::Running;
             s.current_step = Some(if plan.action == Action::Run { "Running".into() } else { "Precompiling shaders".into() });
@@ -322,7 +331,7 @@ impl LaunchEngine {
 
     /// One polling pass: forwards output, applies a pending stop, detects exit.
     pub fn monitor(&self) -> LaunchStatus {
-        let mut guard = self.session.lock().unwrap();
+        let mut guard = lock(&self.session);
         let Some(sess) = guard.as_mut() else { return self.status() };
         self.pump(sess.handle.as_mut());
 
@@ -353,7 +362,7 @@ impl LaunchEngine {
     }
 
     fn finish(&self, exit: ExitInfo, stopped_by_user: bool) {
-        *self.sink.lock().unwrap() = None;
+        *lock(&self.sink) = None;
         if stopped_by_user {
             self.logs.launcher(LogLevel::Info, "CoolFox was stopped");
             self.update(|s| {
@@ -381,7 +390,7 @@ impl LaunchEngine {
     }
 
     fn fail(&self, err: UserError) {
-        *self.sink.lock().unwrap() = None;
+        *lock(&self.sink) = None;
         self.logs.launcher(LogLevel::Error, format!("{}: {}", err.title, err.technical_details));
         self.update(|s| {
             s.state = LaunchState::Failed;
@@ -397,7 +406,7 @@ impl LaunchEngine {
     /// Asks for a clean stop (close request, then a forced end after `grace`).
     pub fn stop(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        let mut guard = self.session.lock().unwrap();
+        let mut guard = lock(&self.session);
         if let Some(sess) = guard.as_mut() {
             if sess.stop_deadline.is_none() {
                 begin_stop(sess, &self.cfg, &self.logs);
@@ -412,7 +421,7 @@ impl LaunchEngine {
     /// The API calls this synchronously, then runs `run_reserved` on a thread, so the status
     /// the UI reads right after "Launch" is never a stale `Idle`.
     pub fn begin(&self, game_id: &str, preset_id: &str) -> bool {
-        let mut s = self.status.lock().unwrap();
+        let mut s = lock(&self.status);
         if s.state.is_busy() {
             return false;
         }
@@ -433,6 +442,26 @@ impl LaunchEngine {
             return self.status();
         }
         self.run_reserved(ctx, req)
+    }
+
+    /// `run_reserved` for a thread nobody joins; see [`LaunchEngine::contain_panic`].
+    pub fn run_detached(&self, ctx: &LaunchContext, req: &LaunchRequest) {
+        self.contain_panic(|| self.run_reserved(ctx, req));
+    }
+
+    /// Runs `session` (a `run_reserved`). A panic inside it would leave the status busy for good,
+    /// so that no launch could start again, and a game it had started running; it is caught
+    /// instead, the game is asked to stop, and the session ends as a failure that says so.
+    fn contain_panic(&self, session: impl FnOnce() -> LaunchStatus) {
+        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(session)) {
+            let what = payload
+                .downcast_ref::<&str>()
+                .map(|t| (*t).to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "a panic with no message".into());
+            self.stop();
+            self.fail(UserError::panicked(&what));
+        }
     }
 
     /// validate -> prepare -> warm -> launch -> monitor until the process ends (after `begin`).
@@ -477,7 +506,7 @@ impl LaunchEngine {
             match self.warm(&plan) {
                 Ok(WarmOutcome::Stopped) => {
                     self.set_state(LaunchState::Stopped, None);
-                    *self.sink.lock().unwrap() = None;
+                    *lock(&self.sink) = None;
                     return self.status();
                 }
                 Ok(_) => self.mark_step(2, StepState::Done),
@@ -712,5 +741,35 @@ mod tests {
         assert_eq!(s.state, LaunchState::Exited);
         assert_eq!(s.steps.last().unwrap().label, "Shaders precompiled");
         assert_eq!(runner.spawned.lock().unwrap()[0].args[0], "shaders");
+    }
+
+    #[test]
+    fn a_poisoned_lock_does_not_take_the_engine_down() {
+        let f = fx("safe");
+        let (e, _, _) = engine(&f, vec![], 50);
+        let e2 = e.clone();
+        let _ = std::thread::spawn(move || {
+            let _held = e2.status.lock().unwrap();
+            panic!("a panic with the status lock held");
+        })
+        .join();
+        assert!(e.status.is_poisoned());
+        assert_eq!(e.status().state, LaunchState::Idle);
+        assert!(e.begin("g", "safe"), "a launch can still be reserved");
+    }
+
+    #[test]
+    fn a_panic_in_a_session_thread_ends_the_session_as_a_failure() {
+        let f = fx("safe");
+        let (e, _, logs) = engine(&f, vec![], 50);
+        assert!(e.begin("g", "safe"));
+        e.contain_panic(|| panic!("a bug in a session"));
+        let s = e.status();
+        assert_eq!(s.state, LaunchState::Failed);
+        assert!(!s.state.is_busy());
+        let err = s.error.expect("the failure carries an error");
+        assert!(err.technical_details.contains("a bug in a session"), "{err:?}");
+        assert!(logs.entries_after(0).iter().any(|l| l.level == LogLevel::Error));
+        assert!(e.begin("g", "safe"), "a new launch can start");
     }
 }

@@ -9,9 +9,10 @@ use serde::{Deserialize, Serialize, Serializer};
 
 pub use cpu::probe_cpu;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum Probed<T> {
     Known(T),
+    #[default]
     Unknown,
 }
 
@@ -24,12 +25,6 @@ impl<T> Probed<T> {
     }
     pub fn from_option(v: Option<T>) -> Self {
         v.map_or(Probed::Unknown, Probed::Known)
-    }
-}
-
-impl<T> Default for Probed<T> {
-    fn default() -> Self {
-        Probed::Unknown
     }
 }
 

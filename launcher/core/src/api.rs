@@ -24,8 +24,16 @@ use crate::paths::{resolve_paths, ResolvedPaths};
 use crate::preset::{self, Preset, PresetOptions, PRESET_IDS};
 use crate::recommend::{self, Compat, Recommendation};
 use crate::settings::{AppConfig, ConfigStore, GameProfile, LauncherSettings, LoadReport};
-use crate::util::slug;
+use crate::util::{lock, slug};
 use crate::victory_toml::VictoryToml;
+
+/// The folders around the cache that a cache action looks at (`None`: not known).
+struct CacheTargets {
+    cache: Option<PathBuf>,
+    data: Option<PathBuf>,
+    game: Option<PathBuf>,
+    root: Option<PathBuf>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ApiError {
@@ -131,11 +139,11 @@ impl LauncherApi {
     // ------------------------------------------------------------------ internals
 
     fn cfg(&self) -> AppConfig {
-        self.config.lock().unwrap().clone()
+        lock(&self.config).clone()
     }
 
     fn mutate<T>(&self, f: impl FnOnce(&mut AppConfig) -> ApiResult<T>) -> ApiResult<T> {
-        let mut g = self.config.lock().unwrap();
+        let mut g = lock(&self.config);
         let mut next = g.clone();
         let out = f(&mut next)?;
         self.store.save(&next)?;
@@ -144,7 +152,7 @@ impl LauncherApi {
     }
 
     fn hardware(&self, refresh: bool) -> HardwareInfo {
-        let mut g = self.hardware.lock().unwrap();
+        let mut g = lock(&self.hardware);
         if refresh || g.is_none() {
             *g = Some(self.deps.probe.probe());
         }
@@ -376,9 +384,7 @@ impl LauncherApi {
             return Err(ApiError::new("already_running", "CoolFox is already running"));
         }
         let engine = self.engine.clone();
-        std::thread::spawn(move || {
-            engine.run_reserved(&ctx, &req);
-        });
+        std::thread::spawn(move || engine.run_detached(&ctx, &req));
         Ok(self.engine.status())
     }
 
@@ -407,16 +413,16 @@ impl LauncherApi {
 
     // ------------------------------------------------------------------ cache
 
-    fn cache_dir_for(&self, game_id: Option<&str>) -> ApiResult<(Option<PathBuf>, Option<PathBuf>, Option<PathBuf>, Option<PathBuf>)> {
+    fn cache_dir_for(&self, game_id: Option<&str>) -> ApiResult<CacheTargets> {
         let cfg = self.cfg();
         let game = self.find_game(&cfg, game_id)?;
         let ctx = self.launch_context(&cfg.settings)?;
         let paths = effective_paths(&ctx, &game, &self.resolve_preset_id(&game), self.deps.env.as_ref(), &self.env_ctx()).ok_or_else(|| ApiError::new("unknown_preset", "Unknown preset"))?;
-        Ok((paths.cache_dir.path, paths.data_dir.path, paths.game_dir.path, Some(ctx.install.root)))
+        Ok(CacheTargets { cache: paths.cache_dir.path, data: paths.data_dir.path, game: paths.game_dir.path, root: Some(ctx.install.root) })
     }
 
     pub fn get_cache_info(&self, game_id: Option<&str>) -> ApiResult<CacheInfo> {
-        let (cache, ..) = self.cache_dir_for(game_id)?;
+        let CacheTargets { cache, .. } = self.cache_dir_for(game_id)?;
         Ok(cache::cache_info(cache.as_deref()))
     }
 
@@ -425,9 +431,9 @@ impl LauncherApi {
         if self.engine.status().state.is_busy() {
             return Err(ApiError::new("busy", "Stop CoolFox before clearing the cache"));
         }
-        let (cache, data, game, root) = self.cache_dir_for(game_id)?;
+        let CacheTargets { cache, data, game, root } = self.cache_dir_for(game_id)?;
         let cache = cache.ok_or_else(|| ApiError::new("no_cache", "The cache folder could not be determined"))?;
-        let user_dirs: Vec<PathBuf> = ["USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "SystemRoot"].iter().filter_map(|k| self.deps.env.get(k)).map(PathBuf::from).collect();
+        let user_dirs = cache::well_known_user_dirs(|k| self.deps.env.get(k));
         let freed = cache::clear_cache(&cache, &Protected { repo_root: root.as_deref(), data_dir: data.as_deref(), game_dir: game.as_deref(), user_dirs })?;
         self.logs.launcher(LogLevel::Success, format!("Cache cleared ({freed} bytes freed)"));
         Ok(freed)

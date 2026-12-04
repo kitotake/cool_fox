@@ -3,12 +3,14 @@
 //! container hash we compute (`container::hash`).
 //!
 //! The DLL is found at `VICTORY_DXIL` if set, else the newest Windows SDK's
-//! `bin\<version>\x64\dxil.dll`, else wherever `LoadLibrary` finds it.
+//! `bin\<version>\x64\dxil.dll`, else only in the system directory.
 
 use std::ffi::c_void;
 use std::path::PathBuf;
 
-use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
 
 type Hresult = i32;
 
@@ -133,17 +135,32 @@ impl Validator {
         versions.pop()
     }
 
-    /// Loads `path`'s validator (or `dxil.dll` from the DLL search path).
+    /// Loads `path`'s validator (or `dxil.dll` from the system directory).
     pub fn load(path: Option<&std::path::Path>) -> Result<Self, String> {
-        let name: Vec<u16> = path
-            .map_or_else(|| "dxil.dll".into(), |p| p.as_os_str().to_owned())
-            .to_string_lossy()
-            .encode_utf16()
-            .chain([0])
-            .collect();
-        // SAFETY: plain Win32 calls with a NUL-terminated name.
+        let (name, flags): (Vec<u16>, u32) = match path {
+            Some(path) => {
+                let full_path = path
+                    .canonicalize()
+                    .map_err(|error| format!("cannot resolve {}: {error}", path.display()))?;
+                (
+                    full_path
+                        .as_os_str()
+                        .to_string_lossy()
+                        .encode_utf16()
+                        .chain([0])
+                        .collect(),
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
+                )
+            }
+            None => (
+                "dxil.dll".encode_utf16().chain([0]).collect(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            ),
+        };
+        // SAFETY: `name` is NUL-terminated; search is restricted to the
+        // explicit DLL's directory and System32, or System32 alone.
         unsafe {
-            let module = LoadLibraryW(name.as_ptr());
+            let module = LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), flags);
             if module.is_null() {
                 return Err(format!("cannot load {}", String::from_utf16_lossy(&name)));
             }

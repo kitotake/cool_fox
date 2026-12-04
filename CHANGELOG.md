@@ -1,4 +1,37 @@
-# CHANGELOG (branche fusion/ochin-audit)
-- 2026-12-01 : audit CI/robustesse (docs/audit-2026-12-01.md, avec la liste des fichiers Rust hors de tout module). Clippy `-D warnings` (toolchain 1.98.1) et `cargo xtask policy` rétablis ; correction d'une panique du traducteur (`ir.rs`) trouvée par fuzz, avec tests de non-régression ; `translate` isolé par `catch_unwind` dans `shader_cache` ; `VICTORY_SKIP_PIPELINES` accepte retours à la ligne et `none` ; `play-6gb.ps1` valide `-Resolution`. Rien de ceci n'a été exécuté sur GPU.
-- 2026-11-28 : audit initial. Ajout de COMPARISON_REPORT, SHADER_ANALYSIS, NVIDIA_OPTIMIZATIONS, FUSION_ARCHITECTURE, PERFORMANCE_REPORT, TODO_OPTIMIZATIONS. **Aucune modification de code sur cette branche.**
-- Branche `fusion/staging-unverified` : 37 cherry-picks (`-x`) d'ochin-nvidia, non compilés.
+# Changelog
+
+Notable repository changes are recorded here. This log is not a substitute
+for the complete Git history.
+
+## Unreleased
+
+### Added
+
+- Generated environment-variable reference at `docs/env-vars.md`, verified by
+  `cargo xtask env-docs --check`.
+- Contributor and security policies, plus a third-party provenance register.
+- Historical audit reports moved under `docs/reports/`, with provenance and
+  status caveats.
+
+### Changed
+
+- CI now tests the root workspace with all features and checks the generated
+  environment-variable reference.
+- Updated the project README and launcher documentation to match the current
+  repository structure and documented limitations.
+- Launcher scripts now require an explicit `VICTORY_GAME_DIR`, and the Tauri
+  UI loads local CSS/JavaScript under a content security policy that forbids
+  inline script execution.
+
+## 2026-12-04
+
+### Added
+
+- A dedicated Windows CI job for the separate launcher workspace.
+- A performance and robustness roadmap based on the available benchmark
+  records and earlier audits.
+
+### Fixed
+
+- Cache clearing now protects paths reached through Windows symlinks and
+  junctions.

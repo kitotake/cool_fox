@@ -1,4 +1,8 @@
 # TODO
+
+> Statut : liste historique, rédigée le 2026-11-28 et remplacée par
+> [`ROADMAP.md`](../ROADMAP.md). Les références de branches/commits y sont à
+> revérifier; ne pas suivre cette liste comme une feuille de route actuelle.
 **Bloquant** : un environnement Windows avec Rust 1.98.1 (MSVC) ; idéalement un GPU AMD et un NVIDIA.
 1. Compiler `fusion/staging-unverified` ; si échec, bisecter les cherry-picks.
 2. Lancer `cargo test` sur le baseline puis sur chaque commit retenu.

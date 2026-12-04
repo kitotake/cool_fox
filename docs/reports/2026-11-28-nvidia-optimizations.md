@@ -1,5 +1,8 @@
 # NVIDIA_OPTIMIZATIONS — optimisations d'ochin-nvidia
 
+> Statut : rapport historique, rédigé le 2026-11-28. Les commits et
+> recommandations doivent être revérifiés contre les dépôts et matériels actuels.
+
 Légende preuve : **[LU]** diff lu ; **[TITRE]** message de commit seulement (à relire avant intégration).
 Catégories A–E et priorités P0–P3 selon la mission. Aucune « décision » ci-dessous n'est validée par un benchmark.
 

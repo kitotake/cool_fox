@@ -80,8 +80,6 @@ pub struct CoolFoxStatus {
     pub error: Option<String>,
     pub victory_exe: Option<ResolvedRunner>,
     pub config_file: Option<PathBuf>,
-    /// Dump folders found next to the checkout (a suggestion, never applied automatically).
-    pub suggested_game_dirs: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -206,7 +204,7 @@ impl LauncherApi {
     pub fn get_system_info(&self, refresh: bool) -> SystemInfo {
         let settings = self.cfg().settings;
         let coolfox = match self.install(&settings) {
-            Err(e) => CoolFoxStatus { root: settings.coolfox_root.clone(), configured: false, error: Some(e.details.unwrap_or(e.message)), victory_exe: None, config_file: None, suggested_game_dirs: vec![] },
+            Err(e) => CoolFoxStatus { root: settings.coolfox_root.clone(), configured: false, error: Some(e.details.unwrap_or(e.message)), victory_exe: None, config_file: None },
             Ok(inst) => {
                 let runner = inst.resolve_runner(self.deps.env.as_ref(), &preset::preset("pareto-residency", &PresetOptions::default()).unwrap().runner).ok();
                 CoolFoxStatus {
@@ -215,7 +213,6 @@ impl LauncherApi {
                     error: None,
                     victory_exe: runner,
                     config_file: Some(inst.config_file(self.deps.env.as_ref()).0),
-                    suggested_game_dirs: inst.adjacent_game_dirs(),
                 }
             }
         };

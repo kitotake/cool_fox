@@ -30,9 +30,13 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Clippy, diagnostics build
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Verify environment-variable documentation
+        run: cargo xtask env-docs --check
       # Includes xtask's repository_passes_policy, the asset-policy check.
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Tests, all features
+        run: cargo test --workspace --all-features --locked -- --test-threads=1
 
   # The launcher is a workspace of its own (launcher/Cargo.toml) and not a member of the root one, so the
   # commands above never build it. Its Tauri shell (launcher/src-tauri) needs WebView2 and is not built here.

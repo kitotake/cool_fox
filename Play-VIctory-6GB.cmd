@@ -12,8 +12,6 @@ if errorlevel 1 (
   echo Could not enter the VIctory folder. 1>&2
   exit /b 1
 )
-if not defined VICTORY_GAME_DIR if exist "%~dp0..\GTA6.Xbox.v1.0.2.1\game_scarlett_master.exe" set "VICTORY_GAME_DIR=%~dp0..\GTA6.Xbox.v1.0.2.1"
-if not defined VICTORY_GAME_DIR if exist "%~dp0..\gta6\game_scarlett_master.exe" set "VICTORY_GAME_DIR=%~dp0..\gta6"
 if not exist "%VICTORY_GAME_DIR%\game_scarlett_master.exe" (
   echo Set VICTORY_GAME_DIR to your own dump folder containing game_scarlett_master.exe. 1>&2
   popd

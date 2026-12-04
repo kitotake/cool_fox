@@ -2,7 +2,7 @@
 
 Mise à jour : 2026-12-04. Ce document transforme les constats de
 [`findings.md`](./findings.md), de l'[audit du 1er décembre](./audit-2026-12-01.md),
-des rapports à la racine et des captures de `bench-results/` en étapes vérifiables.
+des [rapports historiques](./reports/README.md) et des mesures locales en étapes vérifiables.
 Il ne promet aucun gain de FPS avant mesure sur la machine concernée.
 
 ## Niveaux de preuve
@@ -15,20 +15,19 @@ Il ne promet aucun gain de FPS avant mesure sur la machine concernée.
 
 ## État de départ — 2026-12-04
 
-- **[code]** `main` est sur `1f632e9` (`origin/main`). Les seules références
-  locales/visibles sont `main`, `backup-before-unify-20261126` et `origin/main`.
-  Les documents mentionnent `fusion/staging-unverified` et
-  `fix/wave32-translation`, mais ces branches ne sont pas présentes dans ce
-  checkout : retrouver leurs commits avant de s'appuyer dessus.
-- **[code]** Le correctif d'audit livré dans `cool_fox-audit-fixes.zip` est dans
-  l'arbre de travail, pas encore committé. Les tests Windows ciblés ont réussi :
-  `victory-pe` 36/36, `launcher/core` 107/107, Clippy des deux cibles sans
-  avertissement. La CI ajoute maintenant un job `launcher`; elle n'a pas encore
-  été exécutée sur GitHub. Le shell Tauri/WebView2 reste hors de ce job.
+- **[code]** Le commit de référence audité le 2026-12-04 est
+  `3b2b44c` (`main`). Les changements entrepris après cet audit sont des
+  modifications locales non committées et ne font pas partie de ce commit.
+  Les branches `fusion/staging-unverified` et `fix/wave32-translation` ne
+  sont pas présentes dans les références locales examinées; retrouver leurs
+  commits avant de s'appuyer dessus.
+- **[code]** La CI contient un job pour le workspace `launcher/`, mais son
+  exécution sur GitHub n'a pas été vérifiée ici. Le shell Tauri/WebView2
+  (`launcher/src-tauri`) reste hors de ce job.
 - **[mesuré]** Deux captures locales existent, mais elles datent du 27 novembre
-  et du commit `8e7176d`, pas du HEAD actuel. Elles ne constituent pas encore
+  et du commit `8e7176d`, pas du commit de référence `3b2b44c`. Elles ne constituent pas
   une comparaison contrôlée A/B/C. Le détail est dans
-  [`PERFORMANCE_REPORT.md`](../PERFORMANCE_REPORT.md).
+  [`performance report`](./performance/report-2026-12-04.md).
 - **[docs]** Les 40–46 Go de mémoire privée et les temps du
   [`findings.md`](./findings.md) concernent une autre machine (i9-12900K,
   RX 7900 XTX, 64 Go). Ne pas les attribuer au PC Ryzen/GTX ni en déduire ses
@@ -113,7 +112,8 @@ et, s'il touche le runtime, une comparaison reproductible avant/après.
 
 ### Rendu et traducteur
 
-- **[docs]** `SHADER_ANALYSIS.md` recense 58 programmes compute et 42
+- **[docs]** Le rapport historique
+  [`shader analysis`](./reports/2026-11-28-shader-analysis.md) recense 58 programmes compute et 42
   vertex/pixel qui ne se traduisent pas. Confirmer ces comptes sur le code
   actuel, puis prioriser seulement les shaders observés dans la scène de test.
 - Retrouver/reconstruire le travail Wave32 : la branche indiquée dans les
@@ -174,15 +174,16 @@ le correctif et passe après, sans régression visuelle connue.
 
 ## P3 — CI, dépendances et hygiène documentaire
 
-- Ajouter `cargo audit` ou `cargo deny` avec revue des avertissements existants;
-  configurer Dependabot/Renovate sans mises à jour automatiques non testées.
+- **[fait localement]** Dependabot hebdomadaire et workflow manuel/planifié
+  `cargo audit` ajoutés. Les rapports d'audit ne sont pas encore validés sur
+  GitHub; examiner les avertissements avant de conclure.
 - Ajouter PSScriptAnalyzer et des tests Pester pour l'échappement de
   `bench.ps1`.
 - Étudier un job GPU auto-hébergé; ne pas considérer `windows-latest`/WARP
   comme équivalent à une carte AMD ou NVIDIA réelle.
-- Regrouper progressivement les rapports racine sous `docs/`, avec date,
-  statut et lien depuis le README. Réviser les crédits/licences des ports tiers
-  avant toute redistribution.
+- **[fait localement]** Rapports historiques déplacés sous `docs/reports/`,
+  reliés depuis le README et marqués comme non autoritatifs pour le checkout
+  actuel. Réviser les crédits/licences des ports tiers avant redistribution.
 
 ## À ne pas activer par défaut
 

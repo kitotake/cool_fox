@@ -1,5 +1,8 @@
 # FUSION_ARCHITECTURE
 
+> Statut : rapport historique, rédigé le 2026-11-28. Les branches et états
+> mentionnés ne sont pas une description du checkout actuel.
+
 Principe : `cool_fox` reste maître. Les changements d'ochin entrent par `git cherry-pick -x` (auteur + hash conservés), un à la fois, sur branche dédiée, jamais par merge global.
 
 ## Branches

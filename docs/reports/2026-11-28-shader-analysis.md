@@ -1,5 +1,8 @@
 # SHADER_ANALYSIS — analyse partielle
 
+> Statut : rapport historique et partiel, rédigé le 2026-11-28. Il ne décrit
+> pas nécessairement les sources de shader du checkout actuel.
+
 > **Limite importante** : cette analyse est incomplète. Le code des shaders et des PSO n'a pas été lu ligne à ligne ; elle repose sur la structure des dépôts, les statistiques de diff et quelques diffs lus. Aucune compilation, aucun profilage.
 
 ## Ce que les dépôts sont réellement

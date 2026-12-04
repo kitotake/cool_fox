@@ -1,5 +1,6 @@
 //! Repository maintenance. Run with `cargo xtask <command>`.
 
+mod env_docs;
 mod policy;
 
 use std::path::{Path, PathBuf};
@@ -24,6 +25,12 @@ enum Cmd {
         #[arg(long)]
         staged: bool,
     },
+    /// Generate or verify the documented VICTORY_* environment-variable registry.
+    EnvDocs {
+        /// Fail if docs/env-vars.md is out of date instead of rewriting it.
+        #[arg(long)]
+        check: bool,
+    },
     /// Point git at .githooks/ so every commit runs the policy check.
     InstallHooks,
 }
@@ -32,6 +39,7 @@ fn main() -> Result<()> {
     let root = workspace_root();
     match Cli::parse().command {
         Cmd::Policy { staged } => policy::run(&root, staged),
+        Cmd::EnvDocs { check } => env_docs::run(&root, check),
         Cmd::InstallHooks => {
             let status = Command::new("git")
                 .args(["config", "core.hooksPath", ".githooks"])

@@ -10,8 +10,6 @@ use crate::util::{is_within, normalize};
 
 /// The executable name the README requires.
 pub const GAME_EXE_NAME: &str = "game_scarlett_master.exe";
-/// Dump folder names `Play-VIctory.cmd` looks for next to the checkout.
-pub const ADJACENT_DUMPS: [&str; 2] = ["GTA6.Xbox.v1.0.2.1", "gta6"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -120,15 +118,6 @@ impl CoolFoxInstall {
         Err(tried)
     }
 
-    /// Dump folders `Play-VIctory.cmd` would find next to the checkout (suggestion only).
-    pub fn adjacent_game_dirs(&self) -> Vec<PathBuf> {
-        let Some(parent) = self.root.parent() else { return vec![] };
-        ADJACENT_DUMPS
-            .iter()
-            .map(|n| parent.join(n))
-            .filter(|d| d.join(GAME_EXE_NAME).is_file())
-            .collect()
-    }
 }
 
 /// VIctory refuses game-derived data inside its source tree; the launcher checks first.

@@ -1,6 +1,9 @@
 # COMPARISON_REPORT — cool_fox vs ochin-nvidia
 
-> Statut : audit **statique** (Git + lecture de code). Aucune compilation ni mesure n'a été possible (voir PERFORMANCE_REPORT.md).
+> Statut : rapport historique, audit statique du 2026-11-28. Les états de
+> branches et conclusions de provenance doivent être revérifiés avant usage.
+
+> Statut : audit **statique** (Git + lecture de code). Aucune compilation ni mesure n'a été possible (voir `../performance/report-2026-12-04.md`).
 > Niveau de preuve noté pour chaque point : **[LU]** diff lu en détail, **[TITRE]** déduit du message de commit seulement.
 
 ## 1. Provenance et licences [vérifié]
@@ -27,5 +30,5 @@ Constat : **les deux forks ne se recouvrent presque pas**. `cool_fox` a investi 
 - Cherry-pick **séquentiel** : **37 OK / 30 conflits** (dont ~12 README/scripts). Branche `fusion/staging-unverified`.
 - « S'applique sans conflit » **ne veut pas dire « compile »** : aucune de ces 37 intégrations n'a été compilée.
 
-## 4. Décisions (détail dans NVIDIA_OPTIMIZATIONS.md)
-Voir `FUSION_ARCHITECTURE.md` pour le flux par système. Résumé : conserver `emit/` de cool_fox (A), adapter les durcissements/caches du runtime (B), refuser les presets de lancement NVIDIA comme défaut (E).
+## 4. Décisions (détail dans 2026-11-28-nvidia-optimizations.md)
+Voir `2026-11-28-fusion-architecture.md` pour le flux par système. Résumé : conserver `emit/` de cool_fox (A), adapter les durcissements/caches du runtime (B), refuser les presets de lancement NVIDIA comme défaut (E).

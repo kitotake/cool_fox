@@ -219,6 +219,14 @@ if (-not $NoWarm -and (Test-Path (Join-Path $Cache "pipelines\known-pipelines.bi
     & $targetExe warm --used --jobs 2
     if ($LASTEXITCODE -ne 0) { Write-Error "warm failed with code $LASTEXITCODE"; exit $LASTEXITCODE }
 }
+# The three paths below reach cmd.exe inside double quotes: cmd still expands %VAR% there, and a double quote
+# ends them. Better refused here than run as something else.
+foreach ($item in @(@{ Name = 'Exe'; Value = $targetExe }, @{ Name = 'Game'; Value = $Game }, @{ Name = 'Log'; Value = $Log })) {
+    if ($item.Value -match '["%\r\n]') {
+        Write-Error "-$($item.Name) holds a double quote, a percent sign or a line break, which cmd.exe would read as its own: $($item.Value)"
+        exit 2
+    }
+}
 Push-Location (Split-Path $targetExe)
 try {
     # This build has no `play` subcommand: `run` is the only way to start the title.

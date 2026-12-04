@@ -51,6 +51,14 @@ foreach ($item in $Set) {
     }
 }
 
+# One value as a single-quoted PowerShell literal, for the line the child powershell.exe runs below: a quote inside
+# is doubled (the typographic ones too, which PowerShell reads as quotes), so that it stays data. A double quote or
+# a line break would end the argument that carries the line, so those are refused.
+function ConvertTo-PsLiteral([string]$s) {
+    if ($s -match '["\r\n]') { throw "Cannot hand '$s' to the child PowerShell: it holds a double quote or a line break." }
+    return "'" + ($s -replace '([''\u2018\u2019\u201A\u201B])', '$1$1') + "'"
+}
+
 function Fmt($x, $format = '0.0') {
     if ($null -eq $x) { return 'n/a' }
     return ([double]$x).ToString($format, $inv)
@@ -217,7 +225,7 @@ $outFile = Join-Path $dir 'stdout.txt'
 $settings = @{}
 if (-not $viaCmd) { $settings['VICTORY_LOG'] = 'info' }
 foreach ($k in $extra.Keys) { $settings[$k] = $extra[$k] }
-$moreText = (($settings.Keys | Sort-Object) | ForEach-Object { "'$_'='$($settings[$_])'" }) -join ';'
+$moreText = (($settings.Keys | Sort-Object) | ForEach-Object { "$(ConvertTo-PsLiteral $_)=$(ConvertTo-PsLiteral ([string]$settings[$_]))" }) -join ';'
 
 $info = New-Object System.Collections.Generic.List[string]
 $info.Add("Run: $Label   $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
@@ -254,7 +262,7 @@ try {
             $p = Start-Process -FilePath $launcher -ArgumentList 'measure' -NoNewWindow -PassThru
         }
     } else {
-        $command = "& '$play' -Exe '$exeFull' -Build $Build -More @{$moreText}"
+        $command = "& $(ConvertTo-PsLiteral $play) -Exe $(ConvertTo-PsLiteral $exeFull) -Build $Build -More @{$moreText}"
         if ($Safe) { $command += ' -Safe' }
         $argText = '"' + $command + '"'
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $argText) `

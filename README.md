@@ -402,6 +402,7 @@ Remove-Item Env:VICTORY_PANEL
 ## What is different here
 
 In short; the reasons and the measurements are in [docs/findings.md](docs/findings.md).
+The current evidence-based follow-up plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **List calls are written down, not carried out, on the title's threads**
   (`VICTORY_THIN`): eight threads of ours translate them.

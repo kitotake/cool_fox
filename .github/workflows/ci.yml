@@ -33,3 +33,22 @@ jobs:
       # Includes xtask's repository_passes_policy, the asset-policy check.
       - name: Tests
         run: cargo test --workspace --locked
+
+  # The launcher is a workspace of its own (launcher/Cargo.toml) and not a member of the root one, so the
+  # commands above never build it. Its Tauri shell (launcher/src-tauri) needs WebView2 and is not built here.
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # The version and components pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: launcher
+      - name: Clippy, launcher
+        run: cargo clippy --manifest-path launcher/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Tests, launcher
+        run: cargo test --manifest-path launcher/Cargo.toml --locked

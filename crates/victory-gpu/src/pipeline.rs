@@ -470,9 +470,7 @@ pub(crate) fn making() -> u64 {
 #[cfg(all(windows, feature = "diagnostics"))]
 static DROPS: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
-/// Shader hashes as printed in the pipeline diagnostics, separated by commas
-/// or white space (a list kept in a file has one a line). `none` is the
-/// launchers' spelling of an empty list and is not a malformed hash.
+/// Shader hashes as printed in the pipeline diagnostics.
 #[cfg(windows)]
 fn parse_skip_hashes(value: &str) -> std::collections::HashSet<String> {
     value

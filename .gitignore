@@ -7,8 +7,17 @@
 # See docs/asset-policy.md.
 # ---------------------------------------------------------------------------
 
+# Rust / Cargo build artifacts (all workspaces and nested projects)
+**/target/
+**/target/**
+
+# Rust compiled artifacts
+*.rlib
+*.rmeta
+
 # Build output
 /target/
+/target/.fingerprint/
 /tests/fixtures/*/target/
 
 # Local configuration (contains paths to YOUR files)

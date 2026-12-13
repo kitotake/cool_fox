@@ -80,3 +80,6 @@ Thumbs.db
 
 # Measured sessions written by scripts/bench.ps1
 /bench-results/
+
+# Rust / Tauri build artifacts
+**/target/

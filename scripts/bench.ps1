@@ -6,6 +6,10 @@
 #   scripts\bench.ps1 -Label baseline                                   # Play-VIctory.cmd measure
 #   scripts\bench.ps1 -Label join4 -Set VICTORY_JOIN_PARTS=4            # one setting at a time
 #   scripts\bench.ps1 -Exe <your copy's executable> -Label x            # through scripts\play.ps1 instead
+#   scripts\bench.ps1 -SixGb -Label A-720p-cold -LauncherArgs '-Cache','C:\tmp\cache-A'   # Play-VIctory-6GB.cmd, info log
+#   scripts\bench.ps1 -SixGb -Label C-1080p -LauncherArgs '-DisplayMode','1920x1080','-Resolution','1080'
+#                  (-SixGb: the 6GB settings live in scripts\play-6gb.ps1, so change them with -LauncherArgs,
+#                  not -Set; a cache folder that does not exist yet is a cold cache, and none is deleted)
 #   scripts\bench.ps1 -Analyze debugs\victory-measure.log               # last session of an existing log
 #   scripts\bench.ps1 -Analyze debugs\victory-measure.log -AllSessions
 #
@@ -25,6 +29,8 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Analyze')][string]$Analyze,
     [Parameter(ParameterSetName = 'Analyze')][switch]$AllSessions,
     [string]$Label = 'baseline',
+    [switch]$SixGb,
+    [string[]]$LauncherArgs = @(),
     [ValidateSet('diag', 'release')][string]$Build = 'release',
     [switch]$Safe,
     [hashtable]$More = @{},
@@ -43,6 +49,14 @@ foreach ($item in $Set) {
         if ($pair -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { $extra[$Matches[1]] = $Matches[2] }
         elseif ($pair.Trim()) { Write-Host "Ignored -Set item '$pair' (expected NAME=VALUE)." }
     }
+}
+
+# One value as a single-quoted PowerShell literal, for the line the child powershell.exe runs below: a quote inside
+# is doubled (the typographic ones too, which PowerShell reads as quotes), so that it stays data. A double quote or
+# a line break would end the argument that carries the line, so those are refused.
+function ConvertTo-PsLiteral([string]$s) {
+    if ($s -match '["\r\n]') { throw "Cannot hand '$s' to the child PowerShell: it holds a double quote or a line break." }
+    return "'" + ($s -replace '([''\u2018\u2019\u201A\u201B])', '$1$1') + "'"
 }
 
 function Fmt($x, $format = '0.0') {
@@ -193,6 +207,7 @@ $viaCmd = ($PSCmdlet.ParameterSetName -eq 'Cmd')
 $play = Join-Path $PSScriptRoot 'play.ps1'
 $launcher = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\Play-VIctory.cmd'))
 $measureLog = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\debugs\victory-measure.log'))
+if ($SixGb -and $viaCmd) { $launcher = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\Play-VIctory-6GB.cmd')) }
 if ($viaCmd) {
     if (-not (Test-Path $launcher)) { Write-Host "No $launcher."; return }
 } else {
@@ -210,12 +225,12 @@ $outFile = Join-Path $dir 'stdout.txt'
 $settings = @{}
 if (-not $viaCmd) { $settings['VICTORY_LOG'] = 'info' }
 foreach ($k in $extra.Keys) { $settings[$k] = $extra[$k] }
-$moreText = (($settings.Keys | Sort-Object) | ForEach-Object { "'$_'='$($settings[$_])'" }) -join ';'
+$moreText = (($settings.Keys | Sort-Object) | ForEach-Object { "$(ConvertTo-PsLiteral $_)=$(ConvertTo-PsLiteral ([string]$settings[$_]))" }) -join ';'
 
 $info = New-Object System.Collections.Generic.List[string]
 $info.Add("Run: $Label   $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
 if ($viaCmd) {
-    $info.Add("Through: $launcher measure")
+    $info.Add("Through: $launcher$(if ($SixGb) { ' -LogFilter info ' + ($LauncherArgs -join ' ') } else { ' measure' })")
 } else {
     $info.Add("Through: $play   exe: $exeFull   build: $Build   Safe: $($Safe.IsPresent)")
 }
@@ -239,9 +254,15 @@ try {
         }
         $before = 0
         if (Test-Path $measureLog) { $before = (Get-Item $measureLog).Length }
-        $p = Start-Process -FilePath $launcher -ArgumentList 'measure' -NoNewWindow -PassThru
+        if ($SixGb) {
+            # The 6GB script writes its own log (info: the frame lines this sum-up reads) straight into this run's folder.
+            $sixArgs = @('-LogFilter', 'info', '-Log', ('"' + $logFile + '"')) + $LauncherArgs
+            $p = Start-Process -FilePath $launcher -ArgumentList $sixArgs -NoNewWindow -PassThru
+        } else {
+            $p = Start-Process -FilePath $launcher -ArgumentList 'measure' -NoNewWindow -PassThru
+        }
     } else {
-        $command = "& '$play' -Exe '$exeFull' -Build $Build -More @{$moreText}"
+        $command = "& $(ConvertTo-PsLiteral $play) -Exe $(ConvertTo-PsLiteral $exeFull) -Build $Build -More @{$moreText}"
         if ($Safe) { $command += ' -Safe' }
         $argText = '"' + $command + '"'
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $argText) `
@@ -285,7 +306,7 @@ while (-not $p.HasExited) {
 $wall = ((Get-Date) - $start).TotalSeconds
 $samples | Export-Csv -Path (Join-Path $dir 'system.csv') -NoTypeInformation
 
-if ($viaCmd) {
+if ($viaCmd -and -not $SixGb) {
     # Keep only what this run appended to the shared log.
     if (Test-Path $measureLog) {
         $source = [System.IO.File]::Open($measureLog, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)

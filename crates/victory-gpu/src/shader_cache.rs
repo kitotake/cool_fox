@@ -166,6 +166,53 @@ fn paired_override(container: &[u8], mut shader: HostShader) -> HostShader {
     shader
 }
 
+/// The text a panic carried (`panic!` with a literal or with arguments).
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "(no message)".to_owned())
+}
+
+/// Try cache entries made by the paired-wave translator for the 32-lane,
+/// one-million-descriptor host. The normal translation remains our source
+/// of binding metadata and remains in the translation cache.
+#[cfg(feature = "diagnostics")]
+fn paired_override(container: &[u8], mut shader: HostShader) -> HostShader {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let Some(dir) = DIR.get_or_init(|| std::env::var_os("VICTORY_PAIRED_SHADER_DIR").map(PathBuf::from)) else {
+        return shader;
+    };
+    if shader.stage != HwStage::Cs || victory_shader::emit::host_settings() != [32, 999_999, 0, 0] {
+        return shader;
+    }
+    let digest = blake3::hash(container).to_hex();
+    let hash = &digest[..16];
+    let path = dir.join(format!("{hash}.vsh"));
+    let mut bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return shader,
+        Err(e) => {
+            tracing::warn!(hash, error = %e, "could not read paired shader");
+            return shader;
+        }
+    };
+    // Paired VSH1 entries predate the half-view list. These programs have
+    // none. The equality check includes the list on our side.
+    bytes.extend_from_slice(&0u32.to_le_bytes());
+    if let Some(mut paired) = decode(&bytes) {
+        let dxil = std::mem::replace(&mut paired.dxil, shader.dxil.clone());
+        if paired == shader && dxil.starts_with(b"DXBC") {
+            shader.dxil = dxil;
+            tracing::info!(hash, "using paired Wave32 bytecode with matching shader bindings");
+            return shader;
+        }
+    }
+    tracing::warn!(hash, "paired shader entry did not match the translated shader bindings");
+    shader
+}
+
 /// The cache entry's converter: the build and the container in, the
 /// encoded translation out. `ran` tells a miss from a hit.
 struct Translate<F> {
@@ -478,5 +525,18 @@ mod tests {
         assert_eq!(decode(&bytes[..bytes.len() - 1]), None);
         assert_eq!(decode(&[bytes.as_slice(), &[0]].concat()), None);
         assert_eq!(decode(b"VSH0"), None);
+    }
+
+    #[test]
+    fn a_panic_of_the_translator_is_a_refusal_with_its_text() {
+        // Bytes that are no container are refused, not a panic.
+        assert!(translate_guarded(&[]).is_err());
+        assert!(translate_guarded(b"DXBC").is_err());
+        let p = std::panic::catch_unwind(|| panic!("plain")).unwrap_err();
+        assert_eq!(panic_message(&*p), "plain");
+        let p = std::panic::catch_unwind(|| panic!("index {}", 128)).unwrap_err();
+        assert_eq!(panic_message(&*p), "index 128");
+        let p = std::panic::catch_unwind(|| std::panic::panic_any(7u8)).unwrap_err();
+        assert_eq!(panic_message(&*p), "(no message)");
     }
 }

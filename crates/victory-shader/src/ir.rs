@@ -333,7 +333,13 @@ fn unspill(
                     continue;
                 }
                 match reg {
-                    Reg::S(c) => used[usize::from(c)] = true,
+                    // A code past the machine's 128 is no SGPR of this program
+                    // (a malformed destination, say): give the analysis up as
+                    // for any other form it does not know, not index past `used`.
+                    Reg::S(c) => match used.get_mut(usize::from(c)) {
+                        Some(used) => *used = true,
+                        None => return Vec::new(),
+                    },
                     Reg::V(r) if park.is_some_and(|p| p.1 == r) => stores[usize::from(r)] = true,
                     Reg::V(r) => other[usize::from(r)] = Some(parks.len()),
                     Reg::Scc => {}
@@ -1769,6 +1775,24 @@ mod tests {
     use super::*;
 
     const S_ENDPGM: u32 = 0xBF81_0000;
+
+    /// A VOP3 instruction whose scalar destination names a code past the
+    /// machine's SGPRs (an inline constant: nothing writes it) is no program
+    /// of the console's compiler. It is refused or analysed as any other, and
+    /// does not index past the table of the codes a program uses.
+    #[test]
+    fn a_scalar_destination_past_the_machine_registers_does_not_panic() {
+        for wave64 in [false, true] {
+            for op in 0..0x400u32 {
+                for dst in [128u32, 130, 242, 255] {
+                    let words = [0xD400_0000 | (op << 16) | dst, 256 | (257 << 9), S_ENDPGM];
+                    let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+                    // Ok or Err: the point is that it returns.
+                    let _ = build(&code, wave64, 256);
+                }
+            }
+        }
+    }
 
     fn build_words(words: &[u32], wave64: bool) -> Program {
         let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();

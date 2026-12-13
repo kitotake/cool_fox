@@ -1,0 +1,12 @@
+# CoolFox Launcher: a layer ABOVE the CoolFox/VIctory workspace.
+# It has its own [workspace] so the repository's root Cargo.toml stays untouched.
+[workspace]
+members = ["core"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "GPL-3.0-or-later"
+publish = false

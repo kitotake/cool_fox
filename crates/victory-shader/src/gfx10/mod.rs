@@ -74,6 +74,17 @@ impl Instruction {
     }
 }
 
+/// Whether GFX10 machine `code` runs the console's ray-tracing node test
+/// (`image_bvh_intersect_ray` or `image_bvh64_intersect_ray`): the one hardware
+/// step of the title's ray-traversal programs. Code that does not decode is
+/// not counted.
+pub fn runs_ray_test(code: &[u8]) -> bool {
+    decode(code).is_ok_and(|list| {
+        list.iter()
+            .any(|inst| inst.name().is_some_and(|name| name.starts_with("image_bvh")))
+    })
+}
+
 /// Decodes every instruction reachable from offset 0, sorted by offset.
 pub fn decode(code: &[u8]) -> Result<Vec<Instruction>, ShaderError> {
     if !code.len().is_multiple_of(4) {
@@ -518,5 +529,36 @@ mod tests {
         );
         // s_cbranch_scc0 into the literal of the s_mov_b32 at 4.
         assert!(decode(&bytes(&[sopp(0x04, 1), 0xBE80_03FF, S_ENDPGM, S_ENDPGM])).is_err());
+    }
+}
+
+#[cfg(test)]
+mod ray_test_tests {
+    use super::runs_ray_test;
+
+    fn bytes(words: &[u32]) -> Vec<u8> {
+        words.iter().flat_map(|w| w.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn both_forms_of_the_node_test_are_found() {
+        // image_bvh64_intersect_ray v[13:16], [v1 .. v12], s[4:7]; s_endpgm
+        let wide = [0xF19C_9F07, 0x0001_0D01, 0x0504_0302, 0x0908_0706, 0x000C_0B0A, 0xBF81_0000];
+        // image_bvh_intersect_ray v[13:16], [v1, v3 .. v12], s[4:7]; s_endpgm
+        let narrow = [0xF198_9F07, 0x0001_0D01, 0x0605_0403, 0x0A09_0807, 0x0000_0C0B, 0xBF81_0000];
+        assert!(runs_ray_test(&bytes(&wide)));
+        assert!(runs_ray_test(&bytes(&narrow)));
+    }
+
+    #[test]
+    fn a_program_without_the_node_test_is_not_a_traversal() {
+        // s_mov_b32 s20, exec_lo; s_endpgm
+        assert!(!runs_ray_test(&bytes(&[0xBE94_037E, 0xBF81_0000])));
+        assert!(!runs_ray_test(&bytes(&[0xBF81_0000])));
+    }
+
+    #[test]
+    fn code_that_does_not_decode_is_not_counted() {
+        assert!(!runs_ray_test(&[1, 2, 3]));
     }
 }

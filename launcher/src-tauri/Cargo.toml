@@ -1,0 +1,18 @@
+[package]
+name = "coolfox-launcher"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Standalone: keeps Tauri's dependencies out of the backend's `cargo test`.
+[workspace]
+
+[dependencies]
+coolfox-launcher-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde_json = "1"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

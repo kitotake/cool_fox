@@ -1,0 +1,29 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit root workspace
+        run: cargo audit --file Cargo.lock
+      - name: Audit launcher backend
+        run: cargo audit --file launcher/Cargo.lock
+      - name: Audit Tauri shell
+        run: cargo audit --file launcher/src-tauri/Cargo.lock
+      - name: Audit HLE probe fixture
+        run: cargo audit --file tests/fixtures/hle-probe/Cargo.lock

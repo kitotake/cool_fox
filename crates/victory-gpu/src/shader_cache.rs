@@ -479,4 +479,17 @@ mod tests {
         assert_eq!(decode(&[bytes.as_slice(), &[0]].concat()), None);
         assert_eq!(decode(b"VSH0"), None);
     }
+
+    #[test]
+    fn a_panic_of_the_translator_is_a_refusal_with_its_text() {
+        // Bytes that are no container are refused, not a panic.
+        assert!(translate_guarded(&[]).is_err());
+        assert!(translate_guarded(b"DXBC").is_err());
+        let p = std::panic::catch_unwind(|| panic!("plain")).unwrap_err();
+        assert_eq!(panic_message(&*p), "plain");
+        let p = std::panic::catch_unwind(|| panic!("index {}", 128)).unwrap_err();
+        assert_eq!(panic_message(&*p), "index 128");
+        let p = std::panic::catch_unwind(|| std::panic::panic_any(7u8)).unwrap_err();
+        assert_eq!(panic_message(&*p), "(no message)");
+    }
 }
